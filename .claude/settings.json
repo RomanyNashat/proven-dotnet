@@ -1,4 +1,5 @@
 {
+  "skillListingBudgetFraction": 0.08,
   "cleanupPeriodDays": 120,
   "env": {
     "PROVEN_HOOK_PROFILE": "standard",
