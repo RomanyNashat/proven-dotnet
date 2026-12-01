@@ -2,9 +2,19 @@
 
 **Date:** 2026-11-15
 **Service:** proven-dotnet (the skill listing)
-**Status:** in-progress
+**Status:** decided (2026-12-01)
 
 ## Decision
+**2026-12-01: the room comes from Claude Code's own setting, and the flat listing stays.** The installed
+settings set `skillListingBudgetFraction` to 0.08. Measured on Claude Code 2.1.333 with 400 probe skills
+(`tests/evals/listing-budget/probe.sh`): on a 1M window each 0.01 lists about 31,000 characters, of which
+Claude Code's own skills take about 13,600; on a 200K window the default listed none of ours, and 0.08
+listed 287. The fraction is a cap: a session pays only for what the listing holds. `check-listing-budget.py`
+now fails when core and layer together would pass what a 200K window lists after Claude Code's share, so no
+model drops our descriptions. The hubs stay on the shelf: they cost a turn and three routing misses, and the
+reason for them (no room) is gone. They come back only if a listing grows past this room. Everything below
+is the history that led here.
+
 **The commands stay listed.** The bake-off's winner was to hide the 20 model-invocable commands, but it
 rested on one fact it couldn't check: how often a developer starts a command from plain words. The answer
 (2026-11-15) is often. Hiding them would break a habit the team relies on, and keeping the relied-on ones

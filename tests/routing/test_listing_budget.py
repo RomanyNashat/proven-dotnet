@@ -24,6 +24,14 @@ def claude_dir(skills=(), commands=()):
     return base
 
 
+def settings(fraction):
+    """A settings.json that gives the skill listing `fraction` of the window, or sets nothing when None."""
+    import json
+    path = pathlib.Path(tempfile.mkdtemp()) / "settings.json"
+    path.write_text(json.dumps({} if fraction is None else {"skillListingBudgetFraction": fraction}))
+    return path
+
+
 def run(*args):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -60,6 +68,36 @@ class ListingBudgetTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("over budget by", out)
         self.assertIn("disable-model-invocation", out)
+
+    def test_story_the_listing_outgrows_what_claude_code_shows_and_ci_says_so(self):
+        # Given settings that give the listing 0.027 of the window: on a 200K model about 16,740 characters,
+        # 16,000 of them kept for Claude Code's own skills and a plugin or two
+        room = settings(0.027)
+        base = claude_dir({f"s{i}": "z" * 150 for i in range(10)})
+        # When our skills take more than the 1,000 left
+        code, out = run("--claude-dir", str(base), "--settings", str(room), "--max-chars", "99999")
+        # Then it fails before a 200K model starts dropping our descriptions, naming the setting
+        self.assertEqual(1, code)
+        self.assertIn("skillListingBudgetFraction", out)
+
+    def test_a_listing_inside_the_room_passes_and_shows_whats_left(self):
+        base = claude_dir({"caching": "Caching for .NET: HybridCache."})
+        code, out = run("--claude-dir", str(base), "--settings", str(settings(0.027)), "--max-chars", "200")
+        self.assertEqual(0, code, out)
+        self.assertIn("left in a 200K model's listing", out)
+
+    def test_settings_without_the_budget_are_refused(self):
+        base = claude_dir({"caching": "Caching for .NET: HybridCache."})
+        code, out = run("--claude-dir", str(base), "--settings", str(settings(None)), "--max-chars", "200")
+        self.assertEqual(1, code)
+        self.assertIn("doesn't set skillListingBudgetFraction", out)
+
+    def test_the_installed_settings_leave_room_for_a_team_layer(self):
+        # The core alone may use its own budget; a layer gets the rest of the room, and that rest is real
+        import json
+        fraction = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["skillListingBudgetFraction"]
+        room = int(fraction * budget.SMALLEST_WINDOW * budget.CHARS_PER_TOKEN) - budget.RESERVE
+        self.assertGreaterEqual(room - budget.MAX_CHARS, 8000)
 
     def test_the_repos_own_listing_fits(self):
         code, out = run()
