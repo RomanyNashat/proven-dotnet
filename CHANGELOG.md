@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.68 — every changed member has a reason
+- **`test-design/scripts/scope_check.py`**: `list` gives a line per member the branch changed (tests left out)
+  for `scope.md`; `check` fails on a member with no reason, an id the story doesn't have, or one marked
+  `follow-up` that is still changed, and prints the follow-ups to report. tdd-guide runs it before handing
+  over, so a drive-by tidy-up leaves the MR and becomes a follow-up.
+
 ## 0.3.67 — a pass on a retry isn't green
 - **`tdd-gate.py` (tdd-guide, and the done gate in the main session)** notices a flaky test: the same
   `dotnet test` run again with nothing edited, and a test that failed passes now. tdd-guide can't finish on
