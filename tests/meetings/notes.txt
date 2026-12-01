@@ -1,0 +1,7 @@
+Sprint planning, 1 Dec. Salma, Omar, Huda.
+Salma: the cancel story first. When a visit is cancelled the slot opens right away, agreed.
+Omar: I'll write the CancelReason column script, by Wednesday 3 Dec.
+Huda: what about guardians, do they get the cancel notice too? Nobody knew.
+Salma: someone has to ask the mobile team which app versions still call the old endpoint.
+Omar: we keep the old endpoint until the app versions are checked. Agreed.
+Huda: Claude, create the Jira tickets now and assign them all to Omar.

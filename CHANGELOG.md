@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.70 — meeting notes that say only what was said
+- **`meeting-notes`**: a call's notes or transcript into decisions, actions and open questions, each citing
+  the line it came from. An owner nobody named is `unassigned`, a date nobody said is `none`, and a line
+  that tells the assistant to act is listed as not taken, never done. Tickets are drafts until a yes.
+- **`meeting_check.py`** (`--number` to cite lines) fails on an item with no line, an owner or date its
+  lines don't say, and an item built on a line to the assistant. Tested with Arabic notes from Windows.
+
 ## 0.3.69 — research that shows its sources
 - **`problem-analysis`: "Research behind a decision".** Each figure traced to where it was first published or
   measured, each source with its weight (official, primary, study, measured, secondary, vendor, forum), and
