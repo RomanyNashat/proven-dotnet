@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""A story's progress in one file, so work resumes where it stopped after a compact or a new session.
+
+The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
+`.git/info/exclude`. Only this script writes it; the model asks it to.
+
+    ledger.py start KEY --title "..." [--risk normal|high]
+    ledger.py step KEY <agent or check>              one done in this stage (story-check, qa-engineer, ...)
+    ledger.py question KEY add "..." | answer Q1 --answer "..."
+    ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
+    ledger.py task KEY add T1 "title" --criteria AC1,AC2
+    ledger.py task KEY attempt T1 --result pass|fail --evidence "..."
+    ledger.py task KEY qa T1 --result pass|fail --evidence "..."
+    ledger.py verdict KEY READY|"NEEDS WORK"|"NOT READY" [--tasks T2,T3] --evidence "..."
+    ledger.py show KEY [--json]
+    ledger.py escalation KEY T1                       the report after three failed attempts
+
+A task closes only on QA's pass. After three failed attempts it is escalated and a fourth is refused.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+STAGES = ("prepare", "build", "review", "done")
+VERDICTS = ("READY", "NEEDS WORK", "NOT READY")
+MAX_ATTEMPTS = 3
+KEY = re.compile(r"^[A-Za-z][A-Za-z0-9]*-\d+$|^[A-Za-z][\w-]{0,40}$")
+
+
+def repo_root(start: Path) -> Path:
+    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
+    return Path(done.stdout.strip()) if done.returncode == 0 else start
+
+
+def ledger_path(repo: Path, key: str) -> Path:
+    if not KEY.match(key) or ".." in key:
+        sys.exit(f"ledger: '{key}' isn't a story key (PROJ-123)")
+    return repo / ".claude" / "story" / key / "ledger.json"
+
+
+def load(repo: Path, key: str) -> dict:
+    path = ledger_path(repo, key)
+    if not path.exists():
+        sys.exit(f"ledger: no story {key} here; `ledger.py start {key} --title ...` first")
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def save(repo: Path, key: str, data: dict) -> None:
+    path = ledger_path(repo, key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name("ledger.json.tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+
+
+def exclude_from_git(repo: Path) -> None:
+    info = repo / ".git" / "info"
+    if not info.is_dir():
+        return  # not a git repo, or a worktree whose info lives elsewhere: nothing to keep out
+    exclude = info / "exclude"
+    text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+    if ".claude/story/" not in text.split():
+        exclude.write_text(text + ("" if text.endswith("\n") or not text else "\n") + ".claude/story/\n", encoding="utf-8")
+
+
+def since_reopened(task: dict, field: str) -> list[dict]:
+    """A task review sent back (NEEDS WORK) starts over: only what came after counts."""
+    return [x for x in task[field] if x["at"] > task.get("reopened", 0)]
+
+
+def task_state(task: dict) -> str:
+    attempts, qa = since_reopened(task, "attempts"), since_reopened(task, "qa")
+    last = attempts[-1] if attempts else None
+    if last and last["result"] == "pass" and qa and qa[-1]["result"] == "pass" and qa[-1]["at"] > last["at"]:
+        return "done"
+    if sum(a["result"] == "fail" for a in attempts) >= MAX_ATTEMPTS and not (last and last["result"] == "pass"):
+        return "escalated"
+    if last and last["result"] == "pass":
+        return "awaiting QA"
+    return "in progress" if attempts else "to do"
+
+
+def find_task(data: dict, task_id: str) -> dict:
+    for task in data["tasks"]:
+        if task["id"] == task_id.upper():
+            return task
+    sys.exit(f"ledger: no task {task_id}")
+
+
+def tick(data: dict) -> int:
+    data["clock"] = data.get("clock", 0) + 1
+    return data["clock"]
+
+
+def run(args: argparse.Namespace) -> int:
+    repo = repo_root(Path(args.repo).resolve())
+    key = args.key
+    if args.command == "start":
+        path = ledger_path(repo, key)
+        if path.exists():
+            sys.exit(f"ledger: {key} is already started; `ledger.py show {key}`")
+        save(repo, key, {"key": key, "title": args.title, "risk": args.risk, "stage": "prepare", "steps": {},
+                         "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})
+        exclude_from_git(repo)
+        print(f"{key} started in prepare: {path}")
+        return 0
+    data = load(repo, key)
+    if args.command == "step":
+        data["steps"].setdefault(data["stage"], [])
+        if args.name not in data["steps"][data["stage"]]:
+            data["steps"][data["stage"]].append(args.name)
+        tick(data)
+    elif args.command == "question":
+        if args.action == "add":
+            qid = f"Q{len(data['questions']) + 1}"
+            data["questions"].append({"id": qid, "text": args.text, "answer": None, "at": tick(data)})
+            print(qid)
+        else:
+            q = next((q for q in data["questions"] if q["id"] == args.text.upper()), None)
+            if not q or not args.answer:
+                sys.exit("ledger: `question KEY answer Q1 --answer \"...\"`")
+            q["answer"] = args.answer
+    elif args.command == "stage":
+        if not args.decision:
+            sys.exit("ledger: a stage moves on the developer's answer: add --decision \"what they said\"")
+        if args.to == "build" and data["stage"] == "review":
+            last = data["verdicts"][-1] if data["verdicts"] else {}
+            for t in data["tasks"]:
+                if t["id"] in last.get("tasks", []):
+                    t["reopened"] = tick(data)
+        data["decisions"].append({"from": data["stage"], "to": args.to, "decision": args.decision, "at": tick(data)})
+        data["stage"] = args.to
+        data["steps"][args.to] = []
+    elif args.command == "task":
+        if args.action == "add":
+            if any(t["id"] == args.id.upper() for t in data["tasks"]):
+                sys.exit(f"ledger: {args.id} is already there")
+            data["tasks"].append({"id": args.id.upper(), "title": args.text or "", "criteria":
+                                  [c.strip() for c in (args.criteria or "").split(",") if c.strip()],
+                                  "attempts": [], "qa": []})
+        else:
+            task = find_task(data, args.id)
+            if args.result not in ("pass", "fail") or not args.evidence:
+                sys.exit("ledger: --result pass|fail and --evidence are required")
+            if args.action == "attempt":
+                if task_state(task) == "escalated":
+                    sys.exit(f"ledger: {task['id']} failed {MAX_ATTEMPTS} times: `ledger.py escalation {key} {task['id']}`"
+                             " and ask the developer, don't try again")
+                task["attempts"].append({"result": args.result, "evidence": args.evidence, "at": tick(data)})
+            else:
+                task["qa"].append({"result": args.result, "evidence": args.evidence, "at": tick(data)})
+                if args.result == "fail":
+                    task["attempts"].append({"result": "fail", "evidence": f"QA: {args.evidence}", "at": tick(data),
+                                             "from_qa": True})
+    elif args.command == "verdict":
+        if args.verdict not in VERDICTS:
+            sys.exit(f"ledger: the verdict is one of {', '.join(VERDICTS)}")
+        tasks = [t.strip().upper() for t in (args.tasks or "").split(",") if t.strip()]
+        data["verdicts"].append({"verdict": args.verdict, "tasks": tasks, "evidence": args.evidence, "at": tick(data)})
+    elif args.command == "show":
+        view = {**data, "tasks": [{**t, "state": task_state(t)} for t in data["tasks"]]}
+        if args.json:
+            print(json.dumps(view, ensure_ascii=False, indent=1))
+        else:
+            print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']}")
+            for t in view["tasks"]:
+                print(f"  {t['id']} {t['state']}: {t['title']} ({', '.join(t['criteria'])}), {len(t['attempts'])} attempts")
+            for q in data["questions"]:
+                print(f"  {q['id']} {'answered' if q['answer'] else 'open'}: {q['text']}")
+        return 0
+    elif args.command == "escalation":
+        task = find_task(data, args.id)
+        print(escalation(data, task))
+        return 0
+    save(repo, key, data)
+    return 0
+
+
+def escalation(data: dict, task: dict) -> str:
+    tried = "\n".join(f"{n}. {a['evidence']}" for n, a in enumerate(since_reopened(task, "attempts"), 1))
+    return (f"# {data['key']} {task['id']}: stopped after {MAX_ATTEMPTS} failed attempts\n\n"
+            f"Task: {task['title']} ({', '.join(task['criteria']) or 'no criteria named'})\n\n"
+            f"## Tried\n{tried}\n\n"
+            "## What I think blocks it\n<one paragraph: the hypothesis the three attempts point to, with the evidence>\n\n"
+            "## What I need from you\n<the decision or the fact that unblocks it: a question for the BA, a design call, access>\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--repo", default=".")
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("start"); s.add_argument("key"); s.add_argument("--title", required=True)
+    s.add_argument("--risk", choices=("normal", "high"), default="normal")
+    s = sub.add_parser("step"); s.add_argument("key"); s.add_argument("name")
+    s = sub.add_parser("question"); s.add_argument("key"); s.add_argument("action", choices=("add", "answer"))
+    s.add_argument("text"); s.add_argument("--answer")
+    s = sub.add_parser("stage"); s.add_argument("key"); s.add_argument("to", choices=STAGES); s.add_argument("--decision")
+    s = sub.add_parser("task"); s.add_argument("key"); s.add_argument("action", choices=("add", "attempt", "qa"))
+    s.add_argument("id"); s.add_argument("text", nargs="?"); s.add_argument("--criteria")
+    s.add_argument("--result"); s.add_argument("--evidence")
+    s = sub.add_parser("verdict"); s.add_argument("key"); s.add_argument("verdict"); s.add_argument("--tasks")
+    s.add_argument("--evidence", required=True)
+    s = sub.add_parser("show"); s.add_argument("key"); s.add_argument("--json", action="store_true")
+    s = sub.add_parser("escalation"); s.add_argument("key"); s.add_argument("id")
+    return run(p.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())
