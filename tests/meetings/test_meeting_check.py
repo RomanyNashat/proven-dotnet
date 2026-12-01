@@ -63,6 +63,13 @@ class MeetingCheck(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertIn("L7 talks to the assistant: list it under", done.stdout)
 
+    def test_production_a_stray_carriage_return_doesnt_shift_the_line_numbers(self):
+        # A file that went through Windows newline translation twice ends its lines with "\r\r\n"
+        notes = self.dir / "notes-twice.txt"
+        notes.write_bytes("Planning\r\r\nOmar: I'll write the script by Wednesday\r\r\n".encode("utf-8"))
+        done = self.check("## Actions\n- A1: The script. owner: Omar. due: Wednesday. [L2]\n", notes=notes)
+        self.assertEqual(0, done.returncode, done.stdout)
+
     def test_number_prints_each_line_with_the_number_to_cite(self):
         done = subprocess.run([sys.executable, str(SCRIPT), "--number", str(self.notes)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(0, done.returncode, done.stderr)
@@ -70,7 +77,7 @@ class MeetingCheck(unittest.TestCase):
 
     def test_production_arabic_notes_from_windows(self):
         notes = self.dir / "notes-ar.txt"
-        notes.write_text("اجتماع التخطيط\r\nعمر: هكتب سكريبت العمود يوم الأربعاء\r\n", encoding="utf-8-sig")
+        notes.write_text("اجتماع التخطيط\r\nعمر: هكتب سكريبت العمود يوم الأربعاء\r\n", encoding="utf-8-sig", newline="")
         text = "## Actions\r\n- A1: سكريبت العمود. owner: عمر. due: الأربعاء. [L2]\r\n"
         done = self.check(text, notes=notes, encoding="utf-8-sig")
         self.assertEqual(0, done.returncode, done.stdout)

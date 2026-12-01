@@ -9,6 +9,7 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   that tells the assistant to act is listed as not taken, never done. Tickets are drafts until a yes.
 - **`meeting_check.py`** (`--number` to cite lines) fails on an item with no line, an owner or date its
   lines don't say, and an item built on a line to the assistant. Tested with Arabic notes from Windows.
+- CI: the oasdiff download retries (GitHub's release download failed twice in a day and stopped the samples job).
 
 ## 0.3.69 — research that shows its sources
 - **`problem-analysis`: "Research behind a decision".** Each figure traced to where it was first published or

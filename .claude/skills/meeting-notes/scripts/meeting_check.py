@@ -42,7 +42,10 @@ def plain(text: str) -> str:
 
 
 def read(path: Path) -> list[str]:
-    return path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").split("\n")
+    # One line per "\n", as an editor numbers them: a stray "\r" before it (a file written twice through
+    # Windows newline translation) must not become a line of its own and shift every citation after it.
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return [line.rstrip("\r") for line in f.read().split("\n")]
 
 
 def check(meeting: Path, notes_path: Path) -> tuple[list[str], dict[str, int]]:
