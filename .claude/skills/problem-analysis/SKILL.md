@@ -6,13 +6,14 @@ version: 1.2.0
 
 # Problem analysis: the method that fits the problem
 
-Three kinds of problem, three methods. Pick by what is being asked:
+Three kinds of problem, three methods, and the research under them. Pick by what is being asked:
 
 | The problem | The method |
 |---|---|
 | Why did this happen? (an incident, a bug that keeps coming back) | 5 whys, each with its evidence |
 | Which option? (a library, a design, a migration path) | A weighted trade-off, then how close it is |
 | Will this plan hold? (before a release, a migration, a cutover) | A pre-mortem |
+| What do we know? (research behind any of these) | Each figure traced to its source, with its weight |
 
 The result goes into the lightweight ADR (`~/.claude/proven/adr-template.md`), in the repo's decision folder.
 
@@ -61,6 +62,29 @@ commit, a metric, a file and line, a ticket.
 data, the load, a dependency, the people using it, installed app versions that can't update, the
 deployment. Score each likelihood and impact 1 to 3. The top ones get a mitigation, or a check before
 release with an owner; the rest are accepted in a line each, so accepting them is a decision.
+
+## Research behind a decision
+
+A decision is only as good as the figures under it, and a figure repeated on five pages is still one
+source. When research feeds a trade-off, a root cause or an ADR:
+
+- **Trace each figure to where it was first published or measured,** not to the post that quoted it. A
+  figure you can't trace is left out or marked as unconfirmed, never rounded into the argument.
+- **Say each source's weight:** official (the vendor's docs for its own product), primary (the people who
+  ran it), study, measured (by us, with the command to run it again), secondary, vendor (selling something),
+  forum. A forum post can raise a question; it doesn't settle one.
+- **Say what wasn't found,** and **what the search covered** (where you looked, and what you didn't), so the
+  reader knows where the gaps are instead of reading silence as "nothing there".
+- When a claim decides the choice and we can measure it ourselves, measure it: a probe on our own setup
+  outranks any page about someone else's.
+
+```bash
+python ~/.claude/skills/problem-analysis/scripts/research_check.py research.md
+```
+
+It fails on a figure with no `[n]`, a citation with no source, a source cited nowhere or with no weight,
+and a missing "Not found" or "What the search covered" section. Dates, versions, ids and code don't count
+as figures.
 
 ## Into the ADR
 

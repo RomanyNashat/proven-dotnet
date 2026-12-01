@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.69 — research that shows its sources
+- **`problem-analysis`: "Research behind a decision".** Each figure traced to where it was first published or
+  measured, each source with its weight (official, primary, study, measured, secondary, vendor, forum), and
+  what wasn't found and what the search covered.
+- **`research_check.py research.md`** fails on a figure with no source, a citation with no source, a source
+  cited nowhere or with no weight, and a missing "Not found" or "What the search covered" section.
+
 ## 0.3.65 — every agent has a kind its tools fit
 - **`tools/ci/check-agent-tools.py`** classes each agent (reviewer, test-writer, writer, builder, lead) in
   `tools/ci/agent-kinds.json` and fails CI when its tools don't fit: a reviewer with Write or Edit, a shell
