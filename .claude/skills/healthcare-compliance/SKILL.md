@@ -211,6 +211,25 @@ skill blocked transfers in a middleware that read the target region from a **req
 that leaves the header out passes. Residency is where the data is stored and where it's sent, so it's
 checked in configuration and in the clients that send data out, not in a header.
 
+## The data map: where a service keeps and sends patient data
+
+Before a change that touches patient data, and for any service that holds it, map it from the code:
+
+```bash
+python ~/.claude/skills/healthcare-compliance/scripts/data_map.py <repo> [--fields NationalId,Mobile,...]
+```
+
+A table per field (a national id, a mobile, a name, a date of birth, a blood type, a diagnosis...):
+the tables that store it, the log lines that carry it, the cache writes and how long they keep it, the
+Kafka topics and outside calls that send it, each with its file and line. A send in a method with no
+consent check before it is marked. Then the consent checks, the tables something deletes from, and the
+tables holding these fields that nothing ever deletes from (kept for good: is that the decision?).
+
+It reads code, not data, so the report ends with what only people can answer: where the logs go and how
+long they're kept, how long a topic keeps a message and who reads it, backups and copies. A field the
+service names differently goes in `--fields`. A logged id is fixed with `pii-masking`; a send without
+consent with the consent check above.
+
 ## Other safeguards
 
 - **Access:** policies on permissions, not roles (`auth-patterns`); every lookup by id checks the caller
