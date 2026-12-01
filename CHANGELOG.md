@@ -9,6 +9,13 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   `follow-up` that is still changed, and prints the follow-ups to report. tdd-guide runs it before handing
   over, so a drive-by tidy-up leaves the MR and becomes a follow-up.
 
+## 0.3.67 — a pass on a retry isn't green
+- **`tdd-gate.py` (tdd-guide, and the done gate in the main session)** notices a flaky test: the same
+  `dotnet test` run again with nothing edited, and a test that failed passes now. tdd-guide can't finish on
+  it, and the done gate names it once before the turn ends: find the cause, or track it.
+- **`.claude/flaky-tests.txt`**, committed for the team: `<test name>  # cause: <what you suspect>`. A
+  tracked test doesn't hold a turn; a bare name doesn't count. `/known-failures` explains it.
+
 ## 0.3.66 — room in the skill listing on every model
 - **`skillListingBudgetFraction: 0.08` in the installed settings.** Claude Code lists skills inside a share of
   the model's window and drops descriptions past it. Measured with 400 probe skills on Claude Code 2.1.333:

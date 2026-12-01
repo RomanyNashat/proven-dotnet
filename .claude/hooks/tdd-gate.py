@@ -19,6 +19,9 @@ gate for the main session, wired in settings.json.
   as green; it never unlocks pre, and a build that doesn't compile is never known.
 - stop: once production code was edited, the agent can't finish until the last test run after the last
   edit is green. It asks three times, then lets the agent finish so it can report what is still red.
+  Flaky tests: the same `dotnet test` run again with nothing edited, where a test that failed now passes.
+  That pass isn't green: the agent is held and the done gate says so once, naming the tests, unless the
+  repo's `.claude/flaky-tests.txt` already tracks each one with `# cause:` (committed, for the team).
 - done: the main session, where the developer is there to judge. When production code changed since the
   last green test run, the turn is sent back once, to run the tests or say why not; then it ends. The next
   edit or test run makes it ask again. Nothing is held back before the code is written.
@@ -168,7 +171,7 @@ def post(event: dict, state: dict) -> str | None:
     tool = event.get("tool_name")
     tool_input = event.get("tool_input") or {}
     if tool in EDITS:
-        state["touched"] = True
+        state["touched"], state["changed_since_red"] = True, True
         if production_file(event):
             state["edited"], state["stale"], state["reminded"] = True, True, False
             state["edited_at"] = time.time()
@@ -177,7 +180,7 @@ def post(event: dict, state: dict) -> str | None:
     elif tool == "Bash" and DOTNET_TEST.search(tool_input.get("command") or ""):
         text, cwd = output_of(event), event.get("cwd") or ""
         baseline = not event.get("agent_id") and not state.get("touched")
-        record_run(text, cwd, state, baseline)
+        record_run(text, cwd, state, baseline, tool_input.get("command") or "")
         if event.get("agent_id") and (RED.search(text) or GREEN.search(text)):
             note_agent_run(event, state)
         if baseline and (RED.search(text) or GREEN.search(text)):
@@ -185,7 +188,8 @@ def post(event: dict, state: dict) -> str | None:
     return None
 
 
-def record_run(text: str, cwd: str, state: dict, baseline: bool) -> None:
+def record_run(text: str, cwd: str, state: dict, baseline: bool, command: str = "") -> None:
+    note_retry(text, state, command)
     if RED.search(text):
         failing = known_failures.failing_tests(text)
         if baseline and not COMPILE_ERROR.search(text):
@@ -199,6 +203,37 @@ def record_run(text: str, cwd: str, state: dict, baseline: bool) -> None:
             state["last"], state["unlocked"], state["stale"], state["reminded"] = "red", True, False, False
     elif GREEN.search(text):
         state["last"], state["stale"] = "green", False
+
+
+def note_retry(text: str, state: dict, command: str) -> None:
+    """The same `dotnet test` again with nothing edited since it was red: what failed then and passes now is
+    flaky, and passing on a retry isn't green."""
+    command = " ".join(command.split())
+    red = state.get("red_run") or {}
+    if command and red.get("command") == command and not state.get("changed_since_red"):
+        still = set(known_failures.failing_tests(text)) if RED.search(text) else set()
+        if GREEN.search(text) or still:
+            passed = [name for name in red.get("failing", []) if name not in still]
+            state["flaky"] = sorted(set(state.get("flaky", [])) | set(passed))
+    if RED.search(text) and command and not COMPILE_ERROR.search(text):
+        state["red_run"] = {"command": command, "failing": known_failures.failing_tests(text)}
+        state["changed_since_red"] = False
+    elif GREEN.search(text):
+        state["red_run"] = None
+
+
+def untracked_flaky(state: dict, cwd: str) -> list[str]:
+    """Flaky tests seen this session that the repo's flaky-tests.txt doesn't already track with a cause."""
+    tracked = known_failures.flaky_tracked(cwd)
+    return [name for name in state.get("flaky", []) if not known_failures.is_known(name, tracked)]
+
+
+def flaky_message(names: list[str]) -> str:
+    shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    return (f"Flaky: {shown} failed, then passed when the same run was repeated with nothing changed. A pass on "
+            f"a retry isn't green. Find the cause (state shared between tests, the clock, test order, a real "
+            f"service) and fix it, or add it to `{known_failures.FLAKY.as_posix()}` as `<test name>  # cause: "
+            f"<what you suspect>` and say so in the answer.")
 
 
 def runs_path(event: dict) -> Path:
@@ -255,11 +290,15 @@ def block_text(content) -> str:
 
 
 def stop(event: dict, state: dict) -> int:
-    if not state["edited"] or (state["last"] == "green" and not state["stale"]):
+    flaky = untracked_flaky(state, event.get("cwd") or "") if state["edited"] else []
+    if (not state["edited"] or (state["last"] == "green" and not state["stale"])) and not flaky:
         return 0
     if state["stops"] >= MAX_STOPS:
         return 0  # asked enough: let it finish and say what is still red
     state["stops"] += 1
+    if flaky and state["last"] == "green" and not state["stale"]:
+        print(f"TDD gate: {flaky_message(flaky)}", file=sys.stderr)
+        return 2
     why = "production code changed after the last test run" if state["stale"] else "the last test run is red"
     print(f"TDD gate: {why}. Run `dotnet test` and finish green, or say which test is still red and why.",
           file=sys.stderr)
@@ -283,6 +322,11 @@ def done(event: dict, state: dict) -> int:
             print(f"Done gate: the last `dotnet test` was red ({names}). Fix what the change broke, or say in your "
                   "answer which of these failed before it. A full `dotnet test` run before the first edit, on a tree "
                   f"with nothing uncommitted, lists what was already red in `{KNOWN_LIST.as_posix()}`.", file=sys.stderr)
+        return 2
+    flaky = untracked_flaky(state, event.get("cwd") or "") if state["edited"] else []
+    if flaky and not state.get("flaky_said"):
+        state["flaky_said"] = True
+        print(f"Done gate: {flaky_message(flaky)}", file=sys.stderr)
         return 2
     return review_gate(event)
 
