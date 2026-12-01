@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Handoff from an agent in a story's flow",
+  "type": "object",
+  "required": ["done", "files", "decisions", "open", "next_needs", "evidence"],
+  "properties": {
+    "done": {"type": "string", "minLength": 1, "description": "What this agent finished, in a line"},
+    "files": {"type": "array", "items": {"type": "string"}, "description": "Files it changed or wrote"},
+    "decisions": {"type": "array", "items": {"type": "string"}, "description": "Choices it made that the next agent must keep"},
+    "open": {"type": "array", "items": {"type": "string"}, "description": "What it left open, and questions for the developer"},
+    "next_needs": {"type": "string", "description": "What the next agent or the developer needs to carry on"},
+    "evidence": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Test names or output lines that show it, not 'looks good'"},
+    "stopped": {"type": "string", "description": "Only when it stopped early, e.g. the context would not fit: where and why. Then evidence may be empty"}
+  },
+  "additionalProperties": true
+}
