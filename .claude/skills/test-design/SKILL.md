@@ -245,6 +245,11 @@ retest from `changed_members.py --since origin/main` and Roslyn's callers. `qa_v
 (every criterion proven, every survivor accepted with a reason), NO (each reason named) or CAN'T SAY
 (evidence missing, never read as YES). The scripts' tests are in `tests/testdesign`.
 
+**Scope before the hand-over.** `scope_check.py list` gives a line per changed member for `scope.md`;
+each gets the story id it serves, or `follow-up: <what>` once it's been taken out of the change.
+`scope_check.py check scope.md --story story.md` fails on a member with no reason, an id the story doesn't
+have, or a follow-up still in the diff, and prints the follow-ups to report.
+
 ## Rules
 - Cases come from the story, before the code, and the developer writes them failing first.
 - Every criterion has at least one test that names it; every edge case designed is an `EC` line with a

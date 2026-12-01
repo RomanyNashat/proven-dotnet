@@ -1,0 +1,89 @@
+"""scope_check.py: before tdd-guide hands the work over, every member the branch changed has a reason
+in scope.md (a criterion, edge or abuse case of the story), and the rest is taken out and listed as a
+follow-up instead of riding along in the MR."""
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_qa_scan import DESK, git, run
+
+SCOPE = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "test-design" / "scripts" / "scope_check.py"
+STORY = "# Request a refill\n\n- AC1: a prescription number below 1 is refused\n- EC1: AC1, boundary: number 1 is accepted\n"
+
+
+class ScopeCheck(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="scope check "))
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        (self.repo / "src" / "Clinic").mkdir(parents=True)
+        (self.repo / "tests" / "Clinic.Tests").mkdir(parents=True)
+        (self.repo / "src" / "Clinic" / "Desk.cs").write_text(DESK, encoding="utf-8")
+        (self.repo / "tests" / "Clinic.Tests" / "DeskTests.cs").write_text("namespace T;\npublic class DeskTests { }\n", encoding="utf-8")
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "start")
+        (self.repo / "story.md").write_text(STORY, encoding="utf-8")
+
+    def change(self, old, new):
+        f = self.repo / "src" / "Clinic" / "Desk.cs"
+        f.write_text(f.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    def scope(self, text, encoding="utf-8"):
+        (self.repo / "scope.md").write_text(text, encoding=encoding, newline="")
+
+    def check(self):
+        return run(SCOPE, "check", self.repo / "scope.md", "--story", self.repo / "story.md", "--since", "main", "--repo", self.repo)
+
+    def test_story_a_drive_by_change_without_a_reason_stops_the_hand_over(self):
+        # Given the story's fix in Request, and a tidy-up of Move that no criterion asked for
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.change("return store.Move(request, to);", "return store.Move(request, to: to);")
+        # When scope.md gives Request its criterion and says nothing of Move
+        self.scope("- src/Clinic/Desk.cs Request: AC1, EC1\n")
+        done = self.check()
+        # Then the check fails and names Move
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("Move", done.stdout)
+        self.assertIn("no reason", done.stdout)
+
+    def test_a_follow_up_still_in_the_diff_is_refused(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.change("return store.Move(request, to);", "return store.Move(request, to: to);")
+        self.scope("- src/Clinic/Desk.cs Request: AC1\n- src/Clinic/Desk.cs Move: follow-up: name the argument\n")
+        done = self.check()
+        self.assertEqual(1, done.returncode)
+        self.assertIn("take it out of this change", done.stdout)
+
+    def test_story_the_follow_up_taken_out_is_listed_for_the_hand_over(self):
+        # Given Move put back as it was, and kept in scope.md as a follow-up
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.scope("- src/Clinic/Desk.cs Request: AC1\n- src/Clinic/Desk.cs Move: follow-up: name the argument\n")
+        # Then the check passes and lists the follow-up to report
+        done = self.check()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("Follow-ups to report: src/Clinic/Desk.cs Move: name the argument", done.stdout)
+
+    def test_a_criterion_the_story_doesnt_have_is_refused(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.scope("- src/Clinic/Desk.cs Request: AC9\n")
+        done = self.check()
+        self.assertEqual(1, done.returncode)
+        self.assertIn("AC9", done.stdout)
+
+    def test_list_gives_the_lines_to_fill_and_leaves_the_tests_out(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        (self.repo / "tests" / "Clinic.Tests" / "DeskTests.cs").write_text("namespace T;\npublic class DeskTests { int x; }\n", encoding="utf-8")
+        done = run(SCOPE, "list", "--since", "main", "--repo", self.repo)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("- src/Clinic/Desk.cs Request: \n", done.stdout)
+
+    def test_production_a_scope_file_from_notepad_with_windows_paths(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.scope("- src\\Clinic\\Desk.cs Request: AC1\r\n", encoding="utf-8-sig")
+        done = self.check()
+        self.assertEqual(0, done.returncode, done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

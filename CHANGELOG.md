@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.68 — every changed member has a reason
+- **`test-design/scripts/scope_check.py`**: `list` gives a line per member the branch changed (tests left out)
+  for `scope.md`; `check` fails on a member with no reason, an id the story doesn't have, or one marked
+  `follow-up` that is still changed, and prints the follow-ups to report. tdd-guide runs it before handing
+  over, so a drive-by tidy-up leaves the MR and becomes a follow-up.
+
 ## 0.3.65 — every agent has a kind its tools fit
 - **`tools/ci/check-agent-tools.py`** classes each agent (reviewer, test-writer, writer, builder, lead) in
   `tools/ci/agent-kinds.json` and fails CI when its tools don't fit: a reviewer with Write or Edit, a shell
