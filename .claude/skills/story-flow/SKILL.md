@@ -40,7 +40,7 @@ python $S/ledger.py stage PROJ-123 build --decision "answers in, build it"   # t
 python $S/ledger.py task PROJ-123 add T1 "Free the slot" --criteria AC1,EC1
 python $S/ledger.py task PROJ-123 attempt T1 --result pass --evidence "CancelVisitTests green"
 python $S/ledger.py task PROJ-123 qa T1 --result pass --evidence "AC1 and EC1 each fail on a wrong slot"
-python $S/ledger.py verdict PROJ-123 "NEEDS WORK" --tasks T2 --evidence "T2 reads UtcNow"
+python $S/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json --record PROJ-123
 python $S/ledger.py show PROJ-123
 ```
 
@@ -50,6 +50,11 @@ python $S/ledger.py show PROJ-123
   the report: what was tried and what each attempt produced, then two sections to fill (what you think
   blocks it, what you need from the developer). Show it and wait.
 - **Evidence is a test name or an output line,** not "looks good".
+- **The verdict** (`review_verdict.py`): NOT READY when a confirmed blocker is in the story or the design,
+  or criteria are only inferred; NEEDS WORK when the code has a confirmed blocker or should, a criterion
+  isn't proven, a change went unnoticed by every test, or the tests weren't measured; else READY. A big
+  change with no finding at all gets a note to look again. The TDD gate holds push commands or an MR once
+  while a story's ledger isn't at READY.
 - **Each agent ends with the handoff block** (`handoff.schema.json`: done, files, decisions, open,
   next_needs, evidence). planner, qa-engineer, adversary and tdd-guide carry a hook that sends an answer
   back when a field is missing. Record from it: its `evidence` goes into `attempt`/`qa`, its `open` into

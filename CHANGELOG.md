@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.73 — READY, NEEDS WORK or NOT READY
+- **`story-flow/scripts/review_verdict.py`**: the review stage's verdict from `qa_verdict.py`'s result and
+  the confirmed findings. NOT READY sends the story back to its owner or the design (a blocker there, or
+  criteria only inferred); NEEDS WORK sends the named tasks back to build; READY otherwise, with a note to
+  look again when a big change drew no finding at all. `--record` writes it to the ledger; `/qa-scan`
+  uses it for a story.
+- **The TDD gate's story gate:** push commands or an MR handed over while a story's ledger isn't at READY
+  are held once, naming the story's next step.
+
 ## 0.3.72 — the same handoff from every agent in a story
 - **`skills/story-flow/handoff.schema.json`**: done, files, decisions, open, next_needs, evidence, and
   `stopped` when an agent stopped early (the context would not fit), which is the only way evidence may be
