@@ -149,6 +149,25 @@ it's padding. If it would have cost them an hour to discover, it belongs.
   config tables, architecture notes. Ask which before writing; don't assume full.
 Either way: plain language, real names, no AI tells (`simplicity` rules apply throughout).
 
+## Onboarding (`/document --onboard`)
+For someone new to a service (or to any repo, this harness included) who has five minutes now and a day
+later. Three depths, then what the page was written from:
+
+1. **One line:** what the service does and for whom.
+2. **Five minutes:** the main flow in at most five steps, each with the file it happens in; the data it
+   keeps; what it calls and what calls it; how to run it and its tests.
+3. **Deep dive:** one short part per area (API, the main handlers, jobs, data), each with its entry point
+   and its gotchas.
+4. **Read and not read:** keep a list of every file opened while writing (`read.txt`, one path a line),
+   then
+   ```bash
+   python ~/.claude/skills/service-documentation/scripts/onboard_files.py <repo> --read read.txt
+   ```
+   prints the section: files read per project and the biggest ones not read. A part of the page about
+   code not read says so; it isn't written from names alone.
+
+The review gate below runs on it like any page.
+
 ## Output
 Markdown, ready to paste into the wiki (or committed as the service `README.md`). Plan-first: present
 the doc; the developer places it. Never invent facts — if something can't be read from the code, say

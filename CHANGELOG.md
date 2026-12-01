@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.75 — an onboarding page that says what it read
+- **`/document --onboard`** (`service-documentation`): one line, five minutes (the main flow with its files,
+  the data, what it calls, how to run it), a deep dive per area, then the files the page was written from.
+- **`onboard_files.py <repo> --read read.txt`**: files read per project and the biggest not read, so a page
+  says where it is thin instead of sounding complete.
+
 ## 0.3.74 — where a service keeps and sends patient data
 - **`healthcare-compliance/scripts/data_map.py <repo>`**: for each personal or health field, the tables that
   store it, the log lines and cache writes that carry it (with how long the cache keeps it), the Kafka
