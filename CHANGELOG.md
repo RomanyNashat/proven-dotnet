@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.64 — the QA agents write tests in the story's worktree
+- **`read-only-guard.py` (qa-engineer, adversary)** took a test project in a git worktree beside the repo
+  for a place outside it, so a story worked on in a worktree had its tests refused while the session sat in
+  the main checkout. A write now counts as inside when it is under the working folder or under another
+  worktree of the same repository, read from `.git` with no git process. Production code there is still the
+  implementer's.
+- The same guard let `story.md` and `abuse.md` through anywhere on disk, by their name alone. Outside the
+  repository they are refused now, like any other file.
+
 ## 0.3.63 — what the sessions actually used
 - **`usage.py` (`retrospective`, used by `/improve`)** counts, from the local transcripts, each skill, agent,
   slash command and MCP server by uses and sessions over a window (`--days`). It lists the installed skills no

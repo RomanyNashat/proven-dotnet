@@ -6,8 +6,10 @@ reason on stderr to refuse. Production tests use the shapes a developer's machin
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +22,10 @@ guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
 SKILL = "/home/dev/.claude/skills/handover/scripts/extract_sessions.py"
+
+
+def git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
 
 
 def run_hook(command, policy="repo-reader", env=None):
@@ -159,6 +165,31 @@ class QaEngineer(unittest.TestCase):
         self.assertEqual(0, tool_hook("Write", f"{cwd}/tests/Clinic.Tests/BookingTests.cs", cwd=cwd).returncode)
         # And a file outside the working folder is refused, whatever its folders are called
         self.assertEqual(2, tool_hook("Write", "/home/dev/other.Tests/x.cs", cwd=cwd).returncode)
+
+    def test_story_the_branch_lives_in_a_worktree_beside_the_repo(self):
+        # Given the session opened in the repo, and the story's branch checked out in a worktree beside it
+        root = tempfile.mkdtemp(prefix="guard wt ")
+        self.addCleanup(shutil.rmtree, root, True)
+        repo, worktree, other = (os.path.join(root, n) for n in ("clinic", "_wt-clinic-booking", "billing"))
+        for folder in (repo, other):
+            git(root, "init", "-q", folder)
+            git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start")
+        git(repo, "worktree", "add", "-q", "-b", "feature/PROJ-123/booking", worktree)
+        # When the adversary writes its tests and abuse cases in the worktree, then they are allowed
+        for path in ["tests/Clinic.Tests/Booking/BookingAbuseTests.cs", "tests/Clinic.Tests/abuse.md"]:
+            self.assertEqual(0, tool_hook("Write", os.path.join(worktree, path), cwd=repo).returncode, path)
+        # And the same from a session opened in the worktree, writing in the repo
+        self.assertEqual(0, tool_hook("Write", os.path.join(repo, "tests", "Clinic.Tests", "A.cs"), cwd=worktree).returncode)
+        # But production code in the worktree is still the implementer's
+        self.assertEqual(2, tool_hook("Edit", os.path.join(worktree, "src", "Clinic", "Booking.cs"), cwd=repo).returncode)
+        # And another repository is not this one, whatever its folders are called
+        self.assertEqual(2, tool_hook("Write", os.path.join(other, "tests", "Billing.Tests", "A.cs"), cwd=repo).returncode)
+
+    def test_story_abuse_md_outside_the_repo_is_refused(self):
+        # Given a session in the repo, when the agent writes story.md or abuse.md somewhere outside it
+        for path in ["/home/dev/abuse.md", "/tmp/notes/story.md"]:
+            # Then it is refused: the name alone doesn't make a place a test project
+            self.assertEqual(2, tool_hook("Write", path, cwd="/home/dev/tests/clinic").returncode, path)
 
     def test_other_agents_never_get_the_write_tools(self):
         self.assertEqual(2, tool_hook("Write", "/repo/tests/Clinic.Tests/A.cs", "repo-reader").returncode)

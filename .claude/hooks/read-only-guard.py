@@ -10,6 +10,8 @@ scripts. health (health-analyst): the same, plus `dotnet build`/`test`/`list`/`r
 into a `coverage/` folder (the report card's results, `build.log`, `health-history.json`). qa
 (qa-engineer): the same shell as health, and Write/Edit only in a test project (a `*.Tests` folder or
 `tests/`) and on `story.md` and `abuse.md`; production code is the implementer's. adversary uses it too.
+A write counts as inside the repo when it is under the working folder or under another worktree of the
+same repository (the story's branch checked out beside it); anywhere else it is refused.
 
 A command is allowed when every command in it, including those inside `$( )` and backticks, is on the
 list for the policy and no redirect writes outside what the policy allows. Anything else, or anything
@@ -18,6 +20,7 @@ that can't be parsed, is refused (exit 2, the reason on stderr, which the agent 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -52,7 +55,7 @@ def is_skill_script(path: str) -> bool:
 
 def is_test_path(path: str) -> bool:
     parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
-    if not parts or ".." in parts:
+    if not parts or ".." in parts or parts[0] == OUTSIDE:
         return False
     if parts[-1] in ("story.md", "abuse.md"):
         return True
@@ -60,16 +63,54 @@ def is_test_path(path: str) -> bool:
                for p in parts[:-1])
 
 
+OUTSIDE = "<outside>"
+
+
+def repository(folder: str) -> tuple[str, str] | None:
+    """The worktree root a folder sits in and the repository's shared git folder, read from `.git` the
+    way git reads it (a folder in the main checkout, a `gitdir:` file in a worktree), with no git process.
+    The folder may not exist yet: the nearest existing parent is read."""
+    d = os.path.abspath(folder)
+    while True:
+        dot = os.path.join(d, ".git")
+        try:
+            if os.path.isdir(dot):
+                return d, os.path.normcase(os.path.realpath(dot))
+            if os.path.isfile(dot):
+                with open(dot, encoding="utf-8") as f:
+                    m = re.match(r"gitdir:\s*(.+)", f.read().strip())
+                if not m:
+                    return None
+                gitdir = os.path.join(d, m.group(1).strip())
+                common = os.path.join(gitdir, "commondir")
+                if os.path.isfile(common):
+                    with open(common, encoding="utf-8") as f:
+                        gitdir = os.path.join(gitdir, f.read().strip())
+                return d, os.path.normcase(os.path.realpath(gitdir))
+        except OSError:
+            return None
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
 def relative_to(path: str, cwd: str) -> str:
     """The path inside the working folder, so a repo cloned under a folder named `tests` doesn't make all
-    of its code look like tests. A path outside the working folder gets no test-project parts."""
+    of its code look like tests. A path in another worktree of the same repository is taken inside that
+    worktree. Any other path outside the working folder gets no test-project parts, its name included."""
     p, c = path.replace("\\", "/"), cwd.replace("\\", "/").rstrip("/")
     absolute = p.startswith("/") or re.match(r"^[A-Za-z]:/", p)
     if not absolute or not c:
         return p
     if p.lower().startswith(c.lower() + "/"):
         return p[len(c) + 1:]
-    return "/outside/" + p.rsplit("/", 1)[-1]
+    here, there = repository(cwd), repository(os.path.dirname(path))
+    if here and there and here[1] == there[1]:
+        root = there[0].replace("\\", "/").rstrip("/")
+        if p.lower().startswith(root.lower() + "/"):
+            return p[len(root) + 1:]
+    return OUTSIDE + "/" + p.rsplit("/", 1)[-1]
 
 
 def writes_allowed(target: str, policy: str) -> bool:
