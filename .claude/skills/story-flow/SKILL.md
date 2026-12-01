@@ -1,0 +1,54 @@
+---
+name: story-flow
+description: "Run a story through prepare, build and review with a ledger: next_step.py says the next agent or question, a task closes on QA's pass, three fails stop."
+version: 1.0.0
+---
+
+# A story from start to MR
+
+For a story with more than a few lines of behaviour: "work on PROJ-123", "pick up the story", "where was
+I on this story". A small change (under 50 lines, one file) skips all this.
+
+The main session runs it. Nothing decides on its own: `next_step.py` reads the story's ledger and says one
+step, the main session does it, records the result with `ledger.py`, and asks again. Between stages it
+always asks the developer. Commit, push, the MR and any tracker write stay the developer's.
+
+```bash
+S=~/.claude/skills/story-flow/scripts
+python $S/ledger.py start PROJ-123 --title "Cancel a visit" --risk high   # high: a patient, money, another's data
+python $S/next_step.py PROJ-123                                           # what to do now, and why
+```
+
+## The stages
+
+| Stage | What runs | Then the developer decides |
+|---|---|---|
+| prepare | `story-check`; its open questions to the developer; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the tests red: build? |
+| build | `planner` splits it into tasks; for each in turn: `tdd-guide`, then `qa-engineer`'s verdict on it | every task passed QA: review? |
+| review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent verifies each finding; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
+
+One agent writes the code. Running agents side by side is for reading, review and checks: writers
+working at once make choices the others don't know about.
+
+## Recording
+
+```bash
+python $S/ledger.py step PROJ-123 story-check                    # a step of this stage done
+python $S/ledger.py question PROJ-123 add "Do guardians get the notice?"
+python $S/ledger.py question PROJ-123 answer Q1 --answer "yes, both"
+python $S/ledger.py stage PROJ-123 build --decision "answers in, build it"   # the developer's words
+python $S/ledger.py task PROJ-123 add T1 "Free the slot" --criteria AC1,EC1
+python $S/ledger.py task PROJ-123 attempt T1 --result pass --evidence "CancelVisitTests green"
+python $S/ledger.py task PROJ-123 qa T1 --result pass --evidence "AC1 and EC1 each fail on a wrong slot"
+python $S/ledger.py verdict PROJ-123 "NEEDS WORK" --tasks T2 --evidence "T2 reads UtcNow"
+python $S/ledger.py show PROJ-123
+```
+
+- **A task closes only on QA's pass.** Green tests alone leave it "awaiting QA". A QA fail counts as a
+  failed attempt and sends it back to tdd-guide with QA's evidence.
+- **Three failed attempts stop the task.** A fourth is refused; `ledger.py escalation PROJ-123 T1` prints
+  the report: what was tried and what each attempt produced, then two sections to fill (what you think
+  blocks it, what you need from the developer). Show it and wait.
+- **Evidence is a test name or an output line,** not "looks good".
+- **The ledger** is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
+  `.git/info/exclude`. A compact or a new session resumes from it: `/wake-up` runs `next_step.py`.

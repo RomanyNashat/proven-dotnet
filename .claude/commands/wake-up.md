@@ -36,6 +36,9 @@ This is the **read** half of a pair: **`/sleep`** closes a session, **`/wake-up`
    Never loop over every repo in one foreground call; a few dozen repos runs past the command timeout
    and the brief goes out half-checked. If the developer wants the full sweep, run it in the
    background and say the brief covers the named repos only.
+6. **A story in progress** — each `.claude/story/<KEY>/ledger.json` in the repo: run
+   `python ~/.claude/skills/story-flow/scripts/next_step.py <KEY>` and put its "Next:" line in the brief.
+   The ledger, not the journal, says which task the story is on.
 
 ### What it produces
 

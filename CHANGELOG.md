@@ -3,6 +3,22 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.71 — a story's progress in one file
+- **`story-flow`**: a story through prepare, build and review. `ledger.py` keeps where it is in
+  `.claude/story/<KEY>/ledger.json` (out of git); `next_step.py` reads it and says one step: an agent to
+  run (side by side where they only read), a question for the developer, or stop. A task closes only on
+  QA's pass; three failed attempts refuse a fourth and print an escalation report. Between stages it
+  always asks the developer.
+- **`/wake-up`** runs `next_step.py` for a story in progress, so a compact or a new session resumes at the
+  right task.
+- **`docs/decisions/team-orchestration.md`**: why the main session runs it from a ledger, and why Claude
+  Code's dynamic workflows come on top after a trial.
+- CI: every tool download from GitHub's releases retries (actionlint, kubeconform, bicep, k6), as oasdiff
+  already did: a release download returned 500 and failed the Content job.
+- **Aspire 13.6.5** (`aspire-patterns` and its AppHost): 13.0 to 13.6.4 carry GHSA-f7vh-h5g3-7jrh (high) and
+  GHSA-4g86-54fm-h9h8 (critical), so the AppHost stopped restoring. 13.6.5 needs `StackExchange.Redis` 2.13,
+  `YamlDotNet` 18 and `MessagePack` 2.5.307 as central versions; the skill says so.
+
 ## 0.3.70 — meeting notes that say only what was said
 - **`meeting-notes`**: a call's notes or transcript into decisions, actions and open questions, each citing
   the line it came from. An owner nobody named is `unassigned`, a date nobody said is `none`, and a line

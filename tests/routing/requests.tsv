@@ -129,3 +129,5 @@ problem-analysis	we have to pick between two designs, score them on weighted cri
 api-contract-evolution	write up for the mobile developers what changed in our endpoints this release, with request and response examples
 meeting-notes	here's the transcript of today's planning call, what did we decide and who does what
 meeting-notes	turn these call notes into action items, nobody was named for some of them
+story-flow	let's work on story PROJ-123 from the start, run it through prepare build and review
+story-flow	where was I on this story, which task is next
