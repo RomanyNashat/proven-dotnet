@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.69 — research that shows its sources
+- **`problem-analysis`: "Research behind a decision".** Each figure traced to where it was first published or
+  measured, each source with its weight (official, primary, study, measured, secondary, vendor, forum), and
+  what wasn't found and what the search covered.
+- **`research_check.py research.md`** fails on a figure with no source, a citation with no source, a source
+  cited nowhere or with no weight, and a missing "Not found" or "What the search covered" section.
+
 ## 0.3.68 — every changed member has a reason
 - **`test-design/scripts/scope_check.py`**: `list` gives a line per member the branch changed (tests left out)
   for `scope.md`; `check` fails on a member with no reason, an id the story doesn't have, or one marked
