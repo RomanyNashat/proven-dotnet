@@ -51,6 +51,10 @@ jobs:
         run: |
           python -m unittest discover tests/configscan -v
           python .claude/skills/owasp-aspnetcore/scripts/config_scan.py --repo .
+      - name: Agent tools fit their kind (check-agent-tools.py)
+        run: |
+          python -m unittest discover tests/agentkinds -v
+          python tools/ci/check-agent-tools.py
       - name: Business rules (rule_candidates.py)
         run: python -m unittest discover tests/businessrules -v
       - name: Silent failures (silent_failures.py)
