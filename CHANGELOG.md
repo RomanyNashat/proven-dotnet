@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.74 — where a service keeps and sends patient data
+- **`healthcare-compliance/scripts/data_map.py <repo>`**: for each personal or health field, the tables that
+  store it, the log lines and cache writes that carry it (with how long the cache keeps it), the Kafka
+  topics and outside calls that send it, each with file and line. A send with no consent check earlier in
+  its method is marked; the consent checks are listed; tables that hold these fields and that nothing
+  deletes from are named. The report ends with what only people can answer (where logs go, how long topics
+  keep messages, backups).
+
 ## 0.3.73 — READY, NEEDS WORK or NOT READY
 - **`story-flow/scripts/review_verdict.py`**: the review stage's verdict from `qa_verdict.py`'s result and
   the confirmed findings. NOT READY sends the story back to its owner or the design (a blocker there, or
