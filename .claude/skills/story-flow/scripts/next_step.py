@@ -79,8 +79,8 @@ def review(data: dict, done: list[str]) -> dict:
         return step("run", "criteria and edges proven by tests, mutation on the changed lines", ["qa-scan"])
     verdicts = [v for v in data["verdicts"] if v["at"] > max((d["at"] for d in data["decisions"]), default=0)]
     if not verdicts:
-        return step("run", "record the verdict: `ledger.py verdict KEY READY|\"NEEDS WORK\"|\"NOT READY\"`",
-                    ["qa-scan"])
+        return step("run", "draw the verdict from qa_verdict.py's result and the confirmed findings: "
+                    f"`review_verdict.py --qa qa.json --findings findings.json --record {data['key']}`", ["review-verdict"])
     verdict = verdicts[-1]
     if verdict["verdict"] == "READY":
         return step("ask", verdict["evidence"], question="READY: every criterion has a test that can fail and no "

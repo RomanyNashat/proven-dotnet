@@ -22,6 +22,8 @@ gate for the main session, wired in settings.json.
   Flaky tests: the same `dotnet test` run again with nothing edited, where a test that failed now passes.
   That pass isn't green: the agent is held and the done gate says so once, naming the tests, unless the
   repo's `.claude/flaky-tests.txt` already tracks each one with `# cause:` (committed, for the team).
+  Story gate: an answer that hands over push commands or an MR while a story's ledger
+  (`.claude/story/<KEY>/ledger.json`) isn't at READY is held once, naming the story's next step.
 - done: the main session, where the developer is there to judge. When production code changed since the
   last green test run, the turn is sent back once, to run the tests or say why not; then it ends. The next
   edit or test run makes it ask again. Nothing is held back before the code is written.
@@ -328,7 +330,47 @@ def done(event: dict, state: dict) -> int:
         state["flaky_said"] = True
         print(f"Done gate: {flaky_message(flaky)}", file=sys.stderr)
         return 2
-    return review_gate(event)
+    return story_gate(event, state) or review_gate(event)
+
+
+def stories_not_ready(cwd: str) -> list[str]:
+    """Each story in the repo whose ledger isn't at READY or done, with its next step."""
+    root = known_failures.repo_root(cwd) or (Path(cwd) if cwd else None)
+    scripts = Path(__file__).resolve().parent.parent / "skills" / "story-flow" / "scripts"
+    if not root or not (root / ".claude" / "story").is_dir() or not scripts.is_dir():
+        return []
+    sys.path.insert(0, str(scripts))
+    try:
+        import next_step  # noqa: PLC0415  (the skill ships with the hooks; a missing one just skips this)
+    except ImportError:
+        return []
+    found = []
+    for path in sorted((root / ".claude" / "story").glob("*/ledger.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            step = next_step.next_step(root, data["key"])
+        except (OSError, ValueError, KeyError, SystemExit):
+            continue
+        latest = [v for v in data.get("verdicts", []) if v["at"] > max((d["at"] for d in data.get("decisions", [])), default=0)]
+        if data["stage"] == "done" or (data["stage"] == "review" and latest and latest[-1]["verdict"] == "READY"):
+            continue
+        what = {"run": f"run {' and '.join(step['agents'])}" + (f" on {step['task']}" if step["task"] else ""),
+                "ask": f"ask: {step['question']}", "escalate": f"escalate {step['task']}"}.get(step["action"], step["action"])
+        found.append(f"{data['key']} is in {data['stage']}, next: {what}")
+    return found
+
+
+def story_gate(event: dict, state: dict) -> int:
+    if state.get("story_said") or not HANDOVER.search(last_answer(event.get("transcript_path"))):
+        return 0
+    open_stories = stories_not_ready(event.get("cwd") or "")
+    if not open_stories:
+        return 0
+    state["story_said"] = True
+    print("Story gate: this answer hands over push commands or an MR, and the story's ledger isn't at READY: "
+          + "; ".join(open_stories) + ". Finish that step, or say in the answer why the MR goes out before it.",
+          file=sys.stderr)
+    return 2
 
 
 def review_gate(event: dict) -> int:

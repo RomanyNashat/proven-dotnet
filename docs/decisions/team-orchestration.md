@@ -26,7 +26,6 @@ three-way verdict and `next_step.py`, so a story can start in one and carry on i
 - The trial: Dynamic workflows on in `/config`, a small workflow on a demo service; it passes if the saved
   workflow shows up and a result missing a field is refused. Then the stage scripts, tested with a stub
   `agent()` in CI.
-- The verdict wired into `qa-scan` and the TDD gate.
-
 The handoff shape (`skills/story-flow/handoff.schema.json`) is checked by a hook on the story's agents
-now, and is the schema a stage script will pass to `agent()`.
+now, and is the schema a stage script will pass to `agent()`. The review's three-way verdict comes from
+`review_verdict.py` (in `/qa-scan` for a story), and the TDD gate holds an MR while a ledger isn't at READY.

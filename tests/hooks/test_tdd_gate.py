@@ -597,3 +597,61 @@ class ReviewGate(unittest.TestCase):
         helper.test_run(FAILED, failed=True)
         helper.edit(f"{REPO}/src/Visits.Domain/Batch.cs")
         self.assertEqual(2, self.s.done_after(PUSH).returncode)
+
+
+LEDGER = os.path.join(HERE, "..", "..", ".claude", "skills", "story-flow", "scripts", "ledger.py")
+
+
+class StoryGate(unittest.TestCase):
+    """An MR handed over while the story's ledger says it isn't READY is held once, naming the next step."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="story gate ")
+        self.repo = os.path.join(self.folder, "visits-service")
+        os.makedirs(self.repo)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.repo, check=True)
+        self.s = ReviewedSession(self.folder, cwd=self.repo)
+        self.s.edit(os.path.join(self.repo, "src", "Visits.Domain", "Batch.cs"))
+        self.s.test_run(PASSED, failed=False)
+        self.s.reviewed()
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def ledger(self, *args):
+        done = subprocess.run([sys.executable, LEDGER, "--repo", self.repo, *args], capture_output=True, text=True)
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def built(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("step", "PROJ-123", "qa-engineer")
+        self.ledger("stage", "PROJ-123", "build", "--decision", "build it")
+        self.ledger("task", "PROJ-123", "add", "T1", "free the slot", "--criteria", "AC1")
+        self.ledger("task", "PROJ-123", "attempt", "T1", "--result", "pass", "--evidence", "green")
+
+    def test_story_push_commands_while_a_task_waits_for_qa_are_sent_back_once(self):
+        # Given a story whose only task is green but not yet passed by QA
+        self.built()
+        # When the answer hands over push commands
+        first = self.s.done_after(PUSH)
+        # Then it is held once, naming the story and its next step
+        self.assertEqual(2, first.returncode)
+        self.assertIn("Story gate", first.stderr)
+        self.assertIn("PROJ-123", first.stderr)
+        self.assertIn("qa-engineer on T1", first.stderr)
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def test_a_story_reviewed_ready_lets_the_handover_through(self):
+        self.built()
+        self.ledger("task", "PROJ-123", "qa", "T1", "--result", "pass", "--evidence", "AC1 fails on a wrong slot")
+        self.ledger("stage", "PROJ-123", "review", "--decision", "review it")
+        self.ledger("verdict", "PROJ-123", "READY", "--evidence", "every criterion proven, no blocker")
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def test_no_story_in_the_repo_changes_nothing(self):
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def test_an_answer_that_hands_nothing_over_is_not_held(self):
+        self.built()
+        self.assertEqual(0, self.s.done_after("T1 is green; QA checks it next.").returncode)

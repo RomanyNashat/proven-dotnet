@@ -49,12 +49,19 @@ branch on evidence, with the scripts of `test-design` and `mutation-testing`. `S
    The answer is a test's name, not an opinion.
 6. **The verdict:**
    ```bash
-   python "$S/qa_verdict.py" --trace .qa/trace.json --mutation .qa/mutation.json [--accept story.accepted.txt]
+   python "$S/qa_verdict.py" --trace .qa/trace.json --mutation .qa/mutation.json [--accept story.accepted.txt] [--json > .qa/verdict.json]
    ```
    - **YES:** every criterion is proven, and every survivor on the changed lines is accepted with a reason
      in `story.accepted.txt` (`File.cs:19 why`). The developer writes that file; this command never does.
    - **NO:** it names each reason.
    - **CAN'T SAY:** evidence is missing.
+7. **In a story with a ledger** (`.claude/story/<KEY>/`), the review stage's verdict comes from this one and
+   the findings the fresh agent confirmed:
+   ```bash
+   python ~/.claude/skills/story-flow/scripts/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json --record <KEY>
+   ```
+   READY, NEEDS WORK (the tasks named go back to build) or NOT READY (the story or the design needs an
+   answer first). A finding says `where`: code, story or design.
 
 ## Report
 - **The verdict line, first.**
