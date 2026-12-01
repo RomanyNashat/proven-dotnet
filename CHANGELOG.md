@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.67 — a pass on a retry isn't green
+- **`tdd-gate.py` (tdd-guide, and the done gate in the main session)** notices a flaky test: the same
+  `dotnet test` run again with nothing edited, and a test that failed passes now. tdd-guide can't finish on
+  it, and the done gate names it once before the turn ends: find the cause, or track it.
+- **`.claude/flaky-tests.txt`**, committed for the team: `<test name>  # cause: <what you suspect>`. A
+  tracked test doesn't hold a turn; a bare name doesn't count. `/known-failures` explains it.
+
 ## 0.3.64 — the QA agents write tests in the story's worktree
 - **`read-only-guard.py` (qa-engineer, adversary)** took a test project in a git worktree beside the repo
   for a place outside it, so a story worked on in a worktree had its tests refused while the session sat in

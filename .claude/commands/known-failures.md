@@ -34,3 +34,11 @@ the ones that pass now. `/known-failures refresh` is the full run again.
    bug: the red test is already there.
 
 Never delete a name by hand to quiet the gate: a test leaves the list by passing.
+
+## Flaky tests
+
+A test that fails and then passes when the same `dotnet test` runs again, with nothing edited between, is
+flaky. The gate names it before the turn ends: a pass on a retry isn't green. Either fix the cause (state
+shared between tests, the clock, test order, a real service) or add it to `.claude/flaky-tests.txt`, which
+is committed so the team sees it, as `<test name>  # cause: <what you suspect>, seen <date>`. A name with no
+cause doesn't count. The list is for finding causes, not for hiding them: offer an issue per cause, as above.
