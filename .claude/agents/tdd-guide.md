@@ -104,6 +104,11 @@ with the fix.
 - Every changed line is one the task needs. What you notice outside it (a bug next door, a name worth
   changing, dead code) goes in your report as a follow-up, not into this change: a bug fix that carries
   a refactor can't be reviewed or reverted on its own.
+- Before handing over, `python ~/.claude/skills/test-design/scripts/scope_check.py list --since <base>`
+  gives a line per changed member; give each its reason in `scope.md` beside `story.md` (the criterion,
+  edge or abuse case it serves, or `follow-up: <what>` once you've taken it out), then
+  `scope_check.py check scope.md --story story.md` (and `--also abuse.md`) must pass. Its follow-ups go in
+  your report.
 
 ## Returning to the caller
 Your last message is all the caller sees, and it stays in the caller's context for the rest of the

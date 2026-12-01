@@ -10,6 +10,31 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
 - **`research_check.py research.md`** fails on a figure with no source, a citation with no source, a source
   cited nowhere or with no weight, and a missing "Not found" or "What the search covered" section.
 
+## 0.3.68 — every changed member has a reason
+- **`test-design/scripts/scope_check.py`**: `list` gives a line per member the branch changed (tests left out)
+  for `scope.md`; `check` fails on a member with no reason, an id the story doesn't have, or one marked
+  `follow-up` that is still changed, and prints the follow-ups to report. tdd-guide runs it before handing
+  over, so a drive-by tidy-up leaves the MR and becomes a follow-up.
+
+## 0.3.67 — a pass on a retry isn't green
+- **`tdd-gate.py` (tdd-guide, and the done gate in the main session)** notices a flaky test: the same
+  `dotnet test` run again with nothing edited, and a test that failed passes now. tdd-guide can't finish on
+  it, and the done gate names it once before the turn ends: find the cause, or track it.
+- **`.claude/flaky-tests.txt`**, committed for the team: `<test name>  # cause: <what you suspect>`. A
+  tracked test doesn't hold a turn; a bare name doesn't count. `/known-failures` explains it.
+
+## 0.3.66 — room in the skill listing on every model
+- **`skillListingBudgetFraction: 0.08` in the installed settings.** Claude Code lists skills inside a share of
+  the model's window and drops descriptions past it. Measured with 400 probe skills on Claude Code 2.1.333:
+  on a 1M window each 0.01 lists about 31,000 characters, Claude Code's own skills taking about 13,600; on a
+  200K window the default listed none of the probes, and 0.08 listed 287. A cap, not a reservation: a
+  session pays only for what the listing holds.
+- **`check-listing-budget.py`** also fails when ours would pass what a 200K window lists after Claude Code's
+  share (`--settings`), and prints what's left. The core's own line moves from 12,000 to 13,000 characters.
+- `tests/evals/listing-budget/probe.sh` runs the measurement again on any fraction and model.
+- The hub skills (`docs/decisions/skill-listing-budget.md`) stay on the shelf: the flat listing routes
+  better, and now it fits.
+
 ## 0.3.65 — every agent has a kind its tools fit
 - **`tools/ci/check-agent-tools.py`** classes each agent (reviewer, test-writer, writer, builder, lead) in
   `tools/ci/agent-kinds.json` and fails CI when its tools don't fit: a reviewer with Write or Edit, a shell
