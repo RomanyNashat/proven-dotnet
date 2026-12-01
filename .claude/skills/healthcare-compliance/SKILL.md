@@ -1,6 +1,6 @@
 ---
 name: healthcare-compliance
-description: "Patient-data rules in .NET: an audit trail that can't be edited, consent before sharing records, break-the-glass, data residency, PDPL, HIPAA."
+description: "Patient-data rules in .NET: a map of where a service keeps and sends patient data, an audit trail that can't be edited, consent before sharing, break-the-glass, residency, PDPL."
 version: 2.0.0
 ---
 
