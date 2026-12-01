@@ -36,23 +36,27 @@ builder.AddProject<Projects.OrderService_Api>("order-service")
 builder.Build().Run();
 ```
 
-The AppHost project is `<Project Sdk="Aspire.AppHost.Sdk/13.0.0">` on .NET 10, with one hosting package per
+The AppHost project is `<Project Sdk="Aspire.AppHost.Sdk/13.6.5">` on .NET 10, with one hosting package per
 resource (`Aspire.Hosting.PostgreSQL`, `Aspire.Hosting.Redis`); Aspire 13 needs no `Aspire.Hosting.AppHost`
 reference. Tested in CI: this AppHost starts the service and the containers, and the integration test
 below goes through the Redis it wired.
 Dev tools (`WithPgAdmin()`, `WithRedisCommander()`, Kafka and MongoDB with `AddKafka`, `AddMongoDB`)
 attach the same way.
 
-Three things that stop it working, all found in CI:
+Four things that stop it working, all found in CI:
+- **Aspire below 13.6.5:** `Aspire.Hosting`, `Aspire.Hosting.AppHost` and the dashboard SDK have a high and a
+  critical advisory (GHSA-f7vh-h5g3-7jrh, GHSA-4g86-54fm-h9h8), so with NuGetAudit as errors an AppHost
+  on 13.0 to 13.6.4 doesn't restore. Move the SDK and every `Aspire.*` package to 13.6.5 together.
 - **A service without `Properties/launchSettings.json` has no endpoints.** `AddProject` takes the
   service's endpoints from its launch profile; with no profile (a repo that ignores the file, a project
   created without one), the service starts but `CreateHttpClient` fails with "Endpoint '' not found".
   Commit the profile, or declare the endpoint in the AppHost with `.WithHttpEndpoint()`.
-- **MessagePack:** Aspire 13.0.0 brings 2.5.192, which has known advisories (GHSA-qhrr-8q5h-9q3h and
-  three more): with NuGetAudit as errors the AppHost doesn't restore. Pin `MessagePack` 2.5.303 directly
-  (`zero-vulns`) until Aspire depends on a fixed version.
-- **StackExchange.Redis:** with Central Package Management and transitive pinning, the central version
-  must be at least 2.9.32, the floor `Aspire.Hosting.Redis` 13 asks for, or restore fails with NU1109.
+- **MessagePack:** Aspire 13.0.0 brought 2.5.192, which has known advisories (GHSA-qhrr-8q5h-9q3h and
+  three more); 13.6.5 brings the fixed 2.5.307. A central pin kept for another package's sake must be at
+  least that, or restore fails with NU1109.
+- **Central versions below Aspire's floors:** with Central Package Management and transitive pinning,
+  `StackExchange.Redis` must be at least 2.13.17 and `YamlDotNet` at least 18.1 for Aspire 13.6.5, or
+  restore fails with NU1109 (a downgrade).
 
 ## ServiceDefaults Extension
 
