@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.65 — every agent has a kind its tools fit
+- **`tools/ci/check-agent-tools.py`** classes each agent (reviewer, test-writer, writer, builder, lead) in
+  `tools/ci/agent-kinds.json` and fails CI when its tools don't fit: a reviewer with Write or Edit, a shell
+  without its read-only guard, an agent that can launch agents without being a lead, an agent with no
+  `tools:` line (it would get every tool), and a new agent nobody classed. A team layer runs it on its own
+  agents with its own kinds file.
+
 ## 0.3.64 — the QA agents write tests in the story's worktree
 - **`read-only-guard.py` (qa-engineer, adversary)** took a test project in a git worktree beside the repo
   for a place outside it, so a story worked on in a worktree had its tests refused while the session sat in
