@@ -3,6 +3,18 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.66 — room in the skill listing on every model
+- **`skillListingBudgetFraction: 0.08` in the installed settings.** Claude Code lists skills inside a share of
+  the model's window and drops descriptions past it. Measured with 400 probe skills on Claude Code 2.1.333:
+  on a 1M window each 0.01 lists about 31,000 characters, Claude Code's own skills taking about 13,600; on a
+  200K window the default listed none of the probes, and 0.08 listed 287. A cap, not a reservation: a
+  session pays only for what the listing holds.
+- **`check-listing-budget.py`** also fails when ours would pass what a 200K window lists after Claude Code's
+  share (`--settings`), and prints what's left. The core's own line moves from 12,000 to 13,000 characters.
+- `tests/evals/listing-budget/probe.sh` runs the measurement again on any fraction and model.
+- The hub skills (`docs/decisions/skill-listing-budget.md`) stay on the shelf: the flat listing routes
+  better, and now it fits.
+
 ## 0.3.64 — the QA agents write tests in the story's worktree
 - **`read-only-guard.py` (qa-engineer, adversary)** took a test project in a git worktree beside the repo
   for a place outside it, so a story worked on in a worktree had its tests refused while the session sat in
