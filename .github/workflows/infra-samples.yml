@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Kubernetes manifests are valid (Kubernetes 1.30, strict, CRDs included)
         run: |
-          curl -sSfL -o /tmp/kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
           tar -xzf /tmp/kubeconform.tgz -C /tmp kubeconform
           /tmp/kubeconform -strict -summary -kubernetes-version 1.30.0 \
             -schema-location default \
@@ -30,7 +30,7 @@ jobs:
             tests/Infra/k8s
       - name: Bicep builds
         run: |
-          curl -sSfL -o /tmp/bicep https://github.com/Azure/bicep/releases/download/v0.38.33/bicep-linux-x64
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/bicep https://github.com/Azure/bicep/releases/download/v0.38.33/bicep-linux-x64
           chmod +x /tmp/bicep
           /tmp/bicep build tests/Infra/azure/container-app.bicep --stdout > /dev/null
 
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install k6
         run: |
-          curl -sSfL -o /tmp/k6.tgz https://github.com/grafana/k6/releases/download/v1.3.0/k6-v1.3.0-linux-amd64.tar.gz
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/k6.tgz https://github.com/grafana/k6/releases/download/v1.3.0/k6-v1.3.0-linux-amd64.tar.gz
           tar -xzf /tmp/k6.tgz -C /tmp
           echo "K6=/tmp/k6-v1.3.0-linux-amd64/k6" >> "$GITHUB_ENV"
       - name: Build, run and check
