@@ -13,6 +13,8 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   right task.
 - **`docs/decisions/team-orchestration.md`**: why the main session runs it from a ledger, and why Claude
   Code's dynamic workflows come on top after a trial.
+- CI: every tool download from GitHub's releases retries (actionlint, kubeconform, bicep, k6), as oasdiff
+  already did: a release download returned 500 and failed the Content job.
 
 ## 0.3.70 — meeting notes that say only what was said
 - **`meeting-notes`**: a call's notes or transcript into decisions, actions and open questions, each citing

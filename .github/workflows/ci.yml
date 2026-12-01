@@ -135,7 +135,7 @@ jobs:
       # for their scripts). The sample caller points at a reusable workflow that lives in the service's repo.
       - name: Workflows pass actionlint
         run: |
-          curl -sSfL -o /tmp/actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
             || { echo "::error title=actionlint::download failed"; exit 1; }
           tar -xzf /tmp/actionlint.tgz -C /tmp actionlint || { echo "::error title=actionlint::unpack failed"; exit 1; }
           /tmp/actionlint -version
