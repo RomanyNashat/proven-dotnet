@@ -47,7 +47,7 @@ jobs:
       # api-contract-evolution: its tests run oasdiff on the OpenAPI documents they generate.
       - name: Install oasdiff
         run: |
-          curl -sSfL -o /tmp/oasdiff.tgz https://github.com/oasdiff/oasdiff/releases/download/v1.11.7/oasdiff_1.11.7_linux_amd64.tar.gz
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/oasdiff.tgz https://github.com/oasdiff/oasdiff/releases/download/v1.11.7/oasdiff_1.11.7_linux_amd64.tar.gz
           mkdir -p /tmp/oasdiff && tar -xzf /tmp/oasdiff.tgz -C /tmp/oasdiff
           echo "OASDIFF=/tmp/oasdiff/oasdiff" >> "$GITHUB_ENV"
       - name: Start downloading this job's services
