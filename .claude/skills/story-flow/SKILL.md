@@ -50,5 +50,9 @@ python $S/ledger.py show PROJ-123
   the report: what was tried and what each attempt produced, then two sections to fill (what you think
   blocks it, what you need from the developer). Show it and wait.
 - **Evidence is a test name or an output line,** not "looks good".
+- **Each agent ends with the handoff block** (`handoff.schema.json`: done, files, decisions, open,
+  next_needs, evidence). planner, qa-engineer, adversary and tdd-guide carry a hook that sends an answer
+  back when a field is missing. Record from it: its `evidence` goes into `attempt`/`qa`, its `open` into
+  `question add`. An agent that ran out of room says `stopped`, and the step runs again from there.
 - **The ledger** is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
   `.git/info/exclude`. A compact or a new session resumes from it: `/wake-up` runs `next_step.py`.

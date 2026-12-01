@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.72 — the same handoff from every agent in a story
+- **`skills/story-flow/handoff.schema.json`**: done, files, decisions, open, next_needs, evidence, and
+  `stopped` when an agent stopped early (the context would not fit), which is the only way evidence may be
+  empty.
+- **`hooks/handoff-check.py`**, a Stop hook on planner, qa-engineer, adversary and tdd-guide: an answer
+  that doesn't end with the block, or misses a field, is sent back naming what's missing; after two asks
+  the agent may finish, so a stuck one can still report.
+
 ## 0.3.71 — a story's progress in one file
 - **`story-flow`**: a story through prepare, build and review. `ledger.py` keeps where it is in
   `.claude/story/<KEY>/ledger.json` (out of git); `next_step.py` reads it and says one step: an agent to
