@@ -321,6 +321,7 @@ class KnownFailuresInTddGuide(unittest.TestCase):
         self.assertEqual(0, self.s.edit(self.code).returncode)
         self.s.test_run(NEW_RED, failed=True)
         self.assertEqual(2, self.s.stop().returncode)
+        self.s.edit(self.code)  # the fix: without it, the same run passing would be a flaky retry
         self.s.test_run(OLD_RED, failed=True)  # its test passes now; the other two are master's
         self.assertEqual(0, self.s.stop().returncode)
 
@@ -342,6 +343,96 @@ def tool_result(text, as_blocks=False):
     content = [{"type": "text", "text": text}] if as_blocks else text
     return {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
                                                                       "content": content}]}}
+
+
+class FlakyTests(unittest.TestCase):
+    """A test that fails and then passes when the same run is repeated with nothing changed is flaky: the
+    retry isn't green, and the turn says so once, unless the repo already tracks it with a cause."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="flaky tests ")
+        self.repo = os.path.join(self.folder, "visits-service")
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        self.s = MainSession(self.folder, cwd=self.repo)
+        self.code = os.path.join(self.repo, "src", "Visits.Application", "CancelVisit.cs")
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def quarantine(self, text):
+        with open(os.path.join(self.repo, ".claude", "flaky-tests.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_story_a_test_that_passes_on_a_retry_is_named_before_the_turn_ends(self):
+        # Given the handler changed and its test failed
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        # When the same run is repeated with nothing changed, and passes
+        self.s.test_run(PASSED, failed=False)
+        # Then the turn is sent back once, naming the test as flaky
+        first = self.s.done()
+        self.assertEqual(2, first.returncode)
+        self.assertIn("Flaky", first.stderr)
+        self.assertIn("CancelVisitTests.Cancel_AnHourBefore_FreesTheSlot", first.stderr)
+        self.assertIn("flaky-tests.txt", first.stderr)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_fix_between_the_two_runs_is_not_a_retry(self):
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_changed_test_between_the_two_runs_is_not_a_retry(self):
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        self.s.edit(os.path.join(self.repo, "tests", "Visits.Tests", "CancelVisitTests.cs"))
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_different_run_passing_is_not_a_retry(self):
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        self.s.send("post", {"hook_event_name": "PostToolUse", "tool_name": "Bash",
+                             "tool_input": {"command": "dotnet test --filter Category=Slots"},
+                             "tool_response": {"stdout": PASSED, "stderr": "", "interrupted": False}})
+        self.assertNotIn("Flaky", self.s.done().stderr)
+
+    def test_story_a_flaky_test_the_repo_tracks_with_a_cause_doesnt_hold_the_turn(self):
+        # Given the team listed it with the cause still to find
+        self.quarantine("SkillSamples.CancelVisitTests.Cancel_AnHourBefore_FreesTheSlot  # cause: shares the slot table with SlotTests, seen 2026-12-01\n")
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_listed_name_without_a_cause_still_holds(self):
+        self.quarantine("SkillSamples.CancelVisitTests.Cancel_AnHourBefore_FreesTheSlot\n")
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(2, self.s.done().returncode)
+
+    def test_story_tdd_guide_cant_finish_on_a_retry(self):
+        agent = Session(self.folder, agent="b77", cwd=self.repo)
+        agent.edit(os.path.join(self.repo, "tests", "Visits.Tests", "CancelVisitTests.cs"), tool="Write")
+        agent.test_run(FAILED, failed=True)
+        agent.edit(self.code)
+        agent.test_run(FAILED, failed=True)
+        agent.test_run(PASSED, failed=False)
+        stop = agent.stop()
+        self.assertEqual(2, stop.returncode)
+        self.assertIn("Flaky", stop.stderr)
+
+    def test_a_list_saved_in_notepad_with_windows_line_ends_is_read(self):
+        with open(os.path.join(self.repo, ".claude", "flaky-tests.txt"), "w", encoding="utf-8-sig", newline="") as f:
+            f.write("# Flaky, cause still to find\r\n"
+                    "SkillSamples.CancelVisitTests.Cancel_AnHourBefore_FreesTheSlot  # cause: the slot clock, seen 2026-12-01\r\n")
+        self.s.edit(self.code)
+        self.s.test_run(FAILED.replace("\n", "\r\n"), failed=True)
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(0, self.s.done().returncode)
 
 
 class RunsTheGateDidntSeeAtTheTime(unittest.TestCase):

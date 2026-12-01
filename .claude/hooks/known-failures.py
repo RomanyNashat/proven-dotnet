@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Callable
 
 LIST = Path(".claude") / "known-failing-tests.txt"
+# Tests the team knows are flaky, each with the cause still to find: committed, unlike LIST.
+FLAKY = Path(".claude") / "flaky-tests.txt"
+CAUSE = re.compile(r"^(?P<name>[^#\s][^#]*?)\s*#\s*cause:\s*\S")
 EXCLUDE = "/.claude/known-failing-tests.txt"
 GREEN = re.compile(r"\bPassed!|\bTest Run Successful\b")
 COMPILE_ERROR = re.compile(r"\berror CS\d{4}\b|\bBuild FAILED\b")
@@ -180,6 +183,16 @@ def read(root: Path) -> tuple[str, dict[str, str]]:
 def listed(cwd: str) -> set[str]:
     root = repo_root(cwd) or (Path(cwd) if cwd else None)
     return set(read(root)[1]) if root else set()
+
+
+def flaky_tracked(cwd: str) -> set[str]:
+    """The names in the repo's flaky-tests.txt that say a cause; a bare name doesn't count."""
+    root = repo_root(cwd) or (Path(cwd) if cwd else None)
+    try:
+        text = (root / FLAKY).read_text(encoding="utf-8-sig") if root else ""
+    except OSError:
+        return set()
+    return {m.group("name").strip() for m in map(CAUSE.match, text.splitlines()) if m}
 
 
 def write(root: Path, names: dict[str, str], header: str) -> None:
