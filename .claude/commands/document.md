@@ -18,7 +18,8 @@ teammate would read to understand it — grounded in the **real code**, in plain
   │
   ├── Step 1: Simple or full?        (simplicity layer — ask first)
   │     ├── simple → the essentials, terse (default lean; good for most READMEs)
-  │     └── full   → + per-endpoint shapes, key-flow sequence, deeper config/architecture
+  │     ├── full   → + per-endpoint shapes, key-flow sequence, deeper config/architecture
+  │     └── --onboard → one line, five minutes, a deep dive, and the files read and not read
   │
   ├── Step 2: READ the service       (prefer proven-roslyn MCP; fall back to files)
   │     └── purpose, API/endpoints, dependencies, config, background jobs, run-locally, gotchas

@@ -67,6 +67,8 @@ jobs:
         run: python -m unittest discover tests/storyflow -v
       - name: Patient-data map (data_map.py)
         run: python -m unittest discover tests/datamap -v
+      - name: Onboarding read list (onboard_files.py)
+        run: python -m unittest discover tests/onboard -v
       - name: Regression bisect (bisect_regression.py)
         run: python -m unittest discover tests/bisect -v
       - name: API handoff for the mobile team (api_handoff.py)
