@@ -13,6 +13,13 @@ again. Between stages it always asks the developer.
              three failed attempts stop with the escalation report; then "review?"
     review   the three reviewers at the same time, a fresh agent to verify their findings, qa-scan,
              then the verdict: READY asks about the MR, NEEDS WORK and NOT READY ask to go back
+
+    next_step.py KEY --todos
+
+The task list the session shows the developer (Claude Code's task list), read from the same ledger: the
+whole path from the first step, the planner's tasks once they exist, and exactly one item in progress,
+the step this script names. The ledger is the record and the list is its view, so after every ledger
+write the session sets its list to this one; a compact or a new session rebuilds it the same way.
 """
 from __future__ import annotations
 
@@ -25,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
+STAGES = ("prepare", "build", "review", "done")
 
 
 def step(action: str, why: str, agents: list[str] | None = None, task: str | None = None,
@@ -92,12 +100,66 @@ def review(data: dict, done: list[str]) -> dict:
                 "needs an answer before more code. Back to prepare, with this question for the BA or the architect?")
 
 
+def current_item(data: dict, now: dict) -> str | None:
+    """Which list item the next step is."""
+    if now["task"]:
+        return now["task"]  # tdd-guide on it, QA's check of it, or its escalation
+    if now["action"] == "run":
+        agents = set(now["agents"])
+        for item, names in (("story-check", {"story-check"}), ("tests", {"qa-engineer", "adversary"}),
+                            ("planner", {"planner"}), ("reviewers", set(REVIEWERS)),
+                            ("verify-findings", {"verify-findings"}), ("qa-scan", {"qa-scan"}),
+                            ("verdict", {"review-verdict"})):
+            if agents & names:
+                return item
+    if now["action"] == "ask":
+        asked = next((q["id"] for q in data["questions"] if not q["answer"] and q["text"] == now["question"]), None)
+        return asked or {"prepare": "go-build", "build": "go-review", "review": "go-mr"}.get(data["stage"])
+    return None
+
+
+def todos(data: dict, now: dict) -> list[dict]:
+    """The story's task list: every step of the path, completed, pending, or the one in progress."""
+    at = STAGES.index(data["stage"])
+    steps = {stage: data["steps"].get(stage, []) for stage in STAGES}
+    past = lambda stage: at > STAGES.index(stage)
+    wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
+    since = max((d["at"] for d in data["decisions"]), default=0)
+    verdict = any(v["at"] > since for v in data["verdicts"])
+    items = [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
+    items += [(q["id"], f"{q['id']}: {q['text']}", f"Waiting for the answer to {q['id']}", bool(q["answer"]))
+              for q in data["questions"]]
+    items += [("tests", f"Failing tests ({' and '.join(wanted)})", "Writing the failing tests",
+               past("prepare") or all(a in steps["prepare"] for a in wanted)),
+              ("go-build", "Waiting on you: build it?", "Waiting for the go to build", past("prepare")),
+              ("planner", "Split into tasks (planner)", "Splitting the story into tasks", bool(data["tasks"]))]
+    for task in data["tasks"]:
+        state = task_state(task)
+        label = f"{task['id']}: {task['title']}" + (f" ({', '.join(task['criteria'])})" if task["criteria"] else "")
+        label += {"awaiting QA": ", waiting for QA", "escalated": ", stopped after 3 tries: needs you"}.get(state, "")
+        items.append((task["id"], label, f"Building {task['id']}", state == "done"))
+    items += [("go-review", "Waiting on you: review it?", "Waiting for the go to review", past("build")),
+              ("reviewers", "Review (code, security, dba)", "Reviewing the change",
+               past("review") or all(r in steps["review"] for r in REVIEWERS)),
+              ("verify-findings", "Verify the findings", "Verifying the findings",
+               past("review") or "verify-findings" in steps["review"]),
+              ("qa-scan", "QA scan", "Scanning the tests", past("review") or "qa-scan" in steps["review"]),
+              ("verdict", "Verdict", "Drawing the verdict", past("review") or (data["stage"] == "review" and verdict)),
+              ("go-mr", "Waiting on you: the verdict's next step", "Waiting for the developer", past("review"))]
+    current = current_item(data, now)
+    return [{"subject": f"{data['key']}: {subject}", "activeForm": active,
+             "status": "in_progress" if item == current else "completed" if finished else "pending"}
+            for item, subject, active, finished in items]
+
+
 def next_step(repo: Path, key: str) -> dict:
     data = load(repo, key)
     done = data["steps"].get(data["stage"], [])
     if data["stage"] == "done":
-        return step("none", "the story is done")
-    return {"prepare": prepare, "build": build, "review": review}[data["stage"]](data, done)
+        now = step("none", "the story is done")
+    else:
+        now = {"prepare": prepare, "build": build, "review": review}[data["stage"]](data, done)
+    return {**now, "todos": todos(data, now)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,9 +167,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("key")
     p.add_argument("--repo", default=".")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--todos", action="store_true", help="the task list to show, read from the ledger")
     a = p.parse_args(argv)
     result = next_step(repo_root(Path(a.repo).resolve()), a.key)
-    if a.json:
+    if a.todos:
+        print("\n".join(f"[{t['status']}] {t['subject']}" for t in result["todos"]))
+    elif a.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
         what = {"run": f"run {' and '.join(result['agents'])}" + (" at the same time" if result["parallel"] else "")

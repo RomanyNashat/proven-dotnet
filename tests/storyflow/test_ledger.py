@@ -52,6 +52,78 @@ class Story(unittest.TestCase):
         self.ledger("task", "PROJ-123", "attempt", task, "--result", "pass", "--evidence", f"{task} tests green")
         self.ledger("task", "PROJ-123", "qa", task, "--result", "pass", "--evidence", f"{task}: each criterion has a test")
 
+    def todos(self, key="PROJ-123"):
+        return self.next(key)["todos"]
+
+    def test_story_the_task_list_is_the_ledgers_view_from_the_first_step(self):
+        # Given a story just started, high risk
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--risk", "high")
+        # When the session asks for the next step
+        todos = self.todos()
+        # Then the whole path is already on the list, the story check in progress and nothing else
+        subjects = [t["subject"] for t in todos]
+        self.assertEqual("PROJ-123: Story check", subjects[0])
+        self.assertIn("PROJ-123: Failing tests (qa-engineer and adversary)", subjects)
+        self.assertIn("PROJ-123: Split into tasks (planner)", subjects)
+        self.assertIn("PROJ-123: Verdict", subjects)
+        self.assertEqual(["PROJ-123: Story check"], [t["subject"] for t in todos if t["status"] == "in_progress"])
+        self.assertTrue(all(t["status"] == "pending" for t in todos[1:]))
+
+    def test_story_open_questions_and_the_developers_go_are_tasks_until_answered(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("question", "PROJ-123", "add", "Do guardians get the notice?")
+        todos = {t["subject"]: t["status"] for t in self.todos()}
+        self.assertEqual("completed", todos["PROJ-123: Story check"])
+        self.assertEqual("in_progress", todos["PROJ-123: Q1: Do guardians get the notice?"])
+        self.ledger("question", "PROJ-123", "answer", "Q1", "--answer", "yes, both")
+        self.ledger("step", "PROJ-123", "qa-engineer")
+        todos = {t["subject"]: t["status"] for t in self.todos()}
+        self.assertEqual("completed", todos["PROJ-123: Q1: Do guardians get the notice?"])
+        self.assertEqual("in_progress", todos["PROJ-123: Waiting on you: build it?"])
+
+    def test_story_the_planners_tasks_join_the_list_and_close_only_on_qa(self):
+        # Given the story split into three tasks, T1 passed by QA and T2 green but not yet checked
+        self.planned(3)
+        self.passed("T1")
+        self.ledger("task", "PROJ-123", "attempt", "T2", "--result", "pass", "--evidence", "green")
+        todos = {t["subject"]: t["status"] for t in self.todos()}
+        # Then each task is on the list with its criteria, and only QA's pass completes one
+        self.assertEqual("completed", todos["PROJ-123: Split into tasks (planner)"])
+        self.assertEqual("completed", todos["PROJ-123: T1: task 1 (AC1)"])
+        self.assertEqual("in_progress", todos["PROJ-123: T2: task 2 (AC2), waiting for QA"])
+        self.assertEqual("pending", todos["PROJ-123: T3: task 3 (AC3)"])
+
+    def test_story_an_escalated_task_names_the_blocker_on_the_list(self):
+        self.planned(1)
+        for n in range(3):
+            self.ledger("task", "PROJ-123", "attempt", "T1", "--result", "fail", "--evidence", f"try {n}")
+        blocked = [t for t in self.todos() if t["status"] == "in_progress"]
+        self.assertEqual(["PROJ-123: T1: task 1 (AC1), stopped after 3 tries: needs you"], [t["subject"] for t in blocked])
+
+    def test_exactly_one_item_is_in_progress_at_every_step(self):
+        self.planned(2)
+        self.passed("T1")
+        self.passed("T2")
+        self.ledger("stage", "PROJ-123", "review", "--decision", "review it")
+        for step in ("code-reviewer", "security-reviewer", "dba-reviewer", "verify-findings", "qa-scan"):
+            self.assertEqual(1, sum(t["status"] == "in_progress" for t in self.todos()), step)
+            self.ledger("step", "PROJ-123", step)
+        self.assertEqual(1, sum(t["status"] == "in_progress" for t in self.todos()))
+
+    def test_every_item_has_the_spinner_text_claude_code_shows(self):
+        self.planned(1)
+        for t in self.todos():
+            self.assertTrue(t["activeForm"])
+
+    def test_the_command_line_prints_the_list_for_the_session_to_set(self):
+        self.planned(1)
+        done = subprocess.run([sys.executable, str(SCRIPTS / "next_step.py"), "--repo", str(self.repo), "PROJ-123", "--todos"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("[in_progress] PROJ-123: T1: task 1 (AC1)", done.stdout)
+        self.assertIn("[completed] PROJ-123: Story check", done.stdout)
+
     def test_story_the_session_was_compacted_after_task_two_and_the_new_one_carries_on_at_task_three(self):
         # Given four tasks, the first two built and passed by QA
         self.planned(4)

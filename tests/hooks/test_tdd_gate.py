@@ -521,6 +521,68 @@ class Production(unittest.TestCase):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+class TaskListGate(unittest.TestCase):
+    """The ledger is the record and the task list its view: a turn that wrote the ledger and left the list
+    as it was is sent back once to set it from `next_step.py --todos`."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="task list gate ")
+        self.repo = os.path.join(self.folder, "visits-service")
+        os.makedirs(os.path.join(self.repo, ".claude", "story", "PROJ-123"))
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.repo, check=True)
+        self.s = MainSession(self.folder, cwd=self.repo)
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def turn(self, *rows, active=False):
+        prompt = {"type": "user", "message": {"role": "user", "content": "carry on with the story"}}
+        path = transcript(self.folder, prompt, *rows)
+        return self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": active, "transcript_path": path})
+
+    def test_story_a_task_passed_qa_and_the_list_still_showed_it_open(self):
+        # Given a turn that recorded QA's pass on T1 in the ledger
+        write = tool_use("Bash", command='python "$S/ledger.py" task PROJ-123 qa T1 --result pass --evidence "AC1 fails"')
+        # When it ends without touching the task list
+        first = self.turn(write, tool_result("ok"))
+        # Then it is sent back once, to set the list from the ledger
+        self.assertEqual(2, first.returncode)
+        self.assertIn("Task list", first.stderr)
+        self.assertIn("next_step.py PROJ-123 --todos", first.stderr)
+        self.assertEqual(0, self.turn(write, tool_result("ok"), active=True).returncode)
+
+    def test_a_list_set_after_the_write_lets_the_turn_end(self):
+        write = tool_use("Bash", command="python ledger.py --repo . task PROJ-123 add T1 'free the slot' --criteria AC1")
+        self.assertEqual(0, self.turn(write, tool_result("ok"), tool_use("TaskCreate", subject="PROJ-123: T1")).returncode)
+        self.assertEqual(0, self.turn(write, tool_result("ok"), tool_use("TaskUpdate", taskId="3", status="completed")).returncode)
+
+    def test_a_list_set_before_the_last_write_does_not_count(self):
+        update = tool_use("TaskUpdate", taskId="3", status="in_progress")
+        write = tool_use("Bash", command="python ledger.py stage PROJ-123 build --decision 'build it'")
+        self.assertEqual(2, self.turn(update, write, tool_result("ok")).returncode)
+
+    def test_reading_the_ledger_is_not_a_write(self):
+        for command in ("python ledger.py show PROJ-123", "python next_step.py PROJ-123 --todos",
+                        "python ledger.py escalation PROJ-123 T1"):
+            self.assertEqual(0, self.turn(tool_use("Bash", command=command), tool_result("ok")).returncode, command)
+
+    def test_the_review_verdict_recorded_counts_as_a_write(self):
+        write = tool_use("Bash", command="python review_verdict.py --qa q.json --findings f.json --record PROJ-123")
+        self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
+
+    def test_a_write_from_an_earlier_turn_is_not_this_turns(self):
+        write = tool_use("Bash", command="python ledger.py step PROJ-123 story-check")
+        path = transcript(self.folder, {"type": "user", "message": {"role": "user", "content": "check the story"}}, write,
+                          tool_result("ok"), {"type": "user", "message": {"role": "user", "content": "thanks, what next?"}})
+        done = self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(0, done.returncode)
+
+    def test_a_repo_with_no_story_is_left_alone(self):
+        shutil.rmtree(os.path.join(self.repo, ".claude"))
+        write = tool_use("Bash", command="python ledger.py step PROJ-123 story-check")
+        self.assertEqual(0, self.turn(write, tool_result("ok")).returncode)
+
+
 if __name__ == "__main__":
     unittest.main()
 

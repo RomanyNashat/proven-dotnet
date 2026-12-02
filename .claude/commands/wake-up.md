@@ -38,7 +38,8 @@ This is the **read** half of a pair: **`/sleep`** closes a session, **`/wake-up`
    background and say the brief covers the named repos only.
 6. **A story in progress** — each `.claude/story/<KEY>/ledger.json` in the repo: run
    `python ~/.claude/skills/story-flow/scripts/next_step.py <KEY>` and put its "Next:" line in the brief.
-   The ledger, not the journal, says which task the story is on.
+   The ledger, not the journal, says which task the story is on. Set the task list from
+   `next_step.py <KEY> --todos`, so the developer sees the story's path again after a compact.
 
 ### What it produces
 

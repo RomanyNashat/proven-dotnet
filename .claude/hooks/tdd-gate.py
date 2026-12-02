@@ -30,6 +30,9 @@ gate for the main session, wired in settings.json.
   It also holds a handover: an answer that gives push commands or an MR's text while production code
   changed (in any agent of the session) since code-reviewer last ran is sent back once, to run
   /full-review or say why not. A change that reaches review unreviewed is what reviewers then have to catch.
+  Task list: a turn that wrote a story's ledger and didn't set the task list after it is sent back once,
+  to set it from `next_step.py KEY --todos`. The ledger is the record; the list is how the developer
+  follows the story (Ctrl+T).
 
 State lives in the temp folder, one file per agent run. pre fails closed on input it can't read; post
 and stop let it through, since they guard nothing on their own.
@@ -62,6 +65,9 @@ GREEN = re.compile(r"\bPassed!|\bTest Run Successful\b")
 COMPILE_ERROR = known_failures.COMPILE_ERROR
 KNOWN_LIST = known_failures.LIST
 EDITS = {"Write", "Edit", "MultiEdit"}
+LEDGER_WRITE = re.compile(r"\bledger\.py\b[^|;&\n]*?\s(?:start|step|question|stage|task|verdict)\s+(?P<key>[\w-]+)"
+                          r"|\breview_verdict\.py\b[^|;&\n]*--record\s+(?P<recorded>[\w-]+)")
+TASK_TOOLS = {"TaskCreate", "TaskUpdate", "TodoWrite"}
 REVIEWERS = {"code-reviewer"}
 TEST_WRITERS = {"qa-engineer", "adversary", "tdd-guide"}  # once one ran, a red test may be its new one
 # What a handover to the developer looks like: commands that publish the branch, or an MR's own text.
@@ -330,7 +336,7 @@ def done(event: dict, state: dict) -> int:
         state["flaky_said"] = True
         print(f"Done gate: {flaky_message(flaky)}", file=sys.stderr)
         return 2
-    return story_gate(event, state) or review_gate(event)
+    return story_gate(event, state) or review_gate(event) or task_list_gate(event)
 
 
 def stories_not_ready(cwd: str) -> list[str]:
@@ -370,6 +376,46 @@ def story_gate(event: dict, state: dict) -> int:
     print("Story gate: this answer hands over push commands or an MR, and the story's ledger isn't at READY: "
           + "; ".join(open_stories) + ". Finish that step, or say in the answer why the MR goes out before it.",
           file=sys.stderr)
+    return 2
+
+
+def this_turns_tools(transcript: str) -> list[dict]:
+    """The tool calls the session made since the developer's last message, in order."""
+    try:
+        lines = Path(transcript).read_text(encoding="utf-8").splitlines()
+    except (OSError, TypeError, ValueError):
+        return []
+    calls: list[dict] = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        content = (row.get("message") or {}).get("content")
+        if row.get("type") == "user":
+            if isinstance(content, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in content or []):
+                calls = []
+        elif row.get("type") == "assistant" and isinstance(content, list):
+            calls += [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+    return calls
+
+
+def task_list_gate(event: dict) -> int:
+    """A story's ledger written this turn, and the task list not set after it: sent back once."""
+    root = known_failures.repo_root(event.get("cwd") or "") or Path(event.get("cwd") or ".")
+    if not (root / ".claude" / "story").is_dir():
+        return 0
+    key, behind = None, False
+    for call in this_turns_tools(event.get("transcript_path")):
+        if call.get("name") in TASK_TOOLS:
+            behind = False
+        elif call.get("name") == "Bash" and (m := LEDGER_WRITE.search((call.get("input") or {}).get("command") or "")):
+            key, behind = m["key"] or m["recorded"], True
+    if not behind:
+        return 0
+    print(f"Task list: the story's ledger changed this turn and the task list didn't follow. Set it from "
+          f"`python ~/.claude/skills/story-flow/scripts/next_step.py {key} --todos` (the ledger is the record, the "
+          "list its view), or say in the answer that the task list isn't available here.", file=sys.stderr)
     return 2
 
 
