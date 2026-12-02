@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.76 — a story's task list from its ledger
+- **`next_step.py KEY --todos`** (`story-flow`): the task list a story shows, read from its ledger. The
+  whole path is there from the first step, the planner's tasks join it with their criteria, a task closes
+  only on QA's pass, an escalated one says it needs you, and exactly one item is in progress: the step
+  `next_step.py` names. `--json` carries it too, and `/wake-up` sets the list again after a compact.
+- **The done gate's task-list check:** a turn that wrote the ledger and left the task list as it was is sent
+  back once, to set it from `--todos`. The ledger stays the only record.
+
 ## 0.3.75 — an onboarding page that says what it read
 - **`/document --onboard`** (`service-documentation`): one line, five minutes (the main flow with its files,
   the data, what it calls, how to run it), a deep dive per area, then the files the page was written from.

@@ -44,6 +44,13 @@ python $S/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json -
 python $S/ledger.py show PROJ-123
 ```
 
+- **The task list is the ledger's view.** `next_step.py PROJ-123 --todos` prints the list to show: the whole
+  path from the first step (story check, each open question, the failing tests, the developer's go, the
+  planner's split, then each task with its criteria, the review and the verdict), exactly one item in
+  progress, the step `next_step.py` names. After every ledger write, set Claude Code's task list to it
+  (TaskCreate for new items, TaskUpdate for status). The done gate sends a turn back once when the
+  ledger changed and the list didn't follow. Nothing is kept twice: a compact or a new session rebuilds the
+  list from the ledger.
 - **A task closes only on QA's pass.** Green tests alone leave it "awaiting QA". A QA fail counts as a
   failed attempt and sends it back to tdd-guide with QA's evidence.
 - **Three failed attempts stop the task.** A fourth is refused; `ledger.py escalation PROJ-123 T1` prints
