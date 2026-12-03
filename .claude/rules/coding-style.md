@@ -31,5 +31,6 @@
 ## Comments
 - No comment should explain WHAT code does — the code should be self-documenting.
 - Comments explain WHY: business reasoning, trade-offs, workarounds, or non-obvious constraints.
-- XML doc comments (`///`) on all public APIs. Include `<param>`, `<returns>`, `<exception>`.
+- XML doc comments (`///`) on endpoints (they become the OpenAPI text), packages and shared libraries;
+  inside a service, only where the name can't say it.
 - TODO comments must include an issue number: `// TODO(#123): description`

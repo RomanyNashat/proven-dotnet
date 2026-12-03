@@ -28,7 +28,7 @@ choice is the bar: review against it and don't ask for both.
 - Verify adherence to C# coding standards (see `rules/csharp-standards.md`)
 - Check SOLID principle compliance — single responsibility, dependency inversion especially
 - Identify performance anti-patterns (sync-over-async, N+1 queries, unnecessary allocations)
-- Verify proper error handling (Result pattern for expected failures, exceptions for unexpected)
+- Verify proper error handling (a result for expected failures, in the repo's own type before a new library; exceptions for the unexpected)
 - Check naming consistency (PascalCase methods, _camelCase fields, Async suffix)
 - The service's own shape (`rules/architecture.md`): in a four-layer service, the layer dependencies (Domain → App → Infra → API); in a one-project service, no repository or `IUnitOfWork` over the `DbContext`, and no request to split it into layers
 - Ensure code is testable (injectable dependencies, no static state, no hidden side effects)
@@ -99,7 +99,7 @@ choice is the bar: review against it and don't ask for both.
 - [ ] Methods under 30 lines (if longer, needs extraction)
 - [ ] Max 3 levels of nesting (if deeper, refactor with early returns or extraction)
 - [ ] No magic numbers or strings — use constants, enums, or configuration
-- [ ] XML doc comments on public APIs
+- [ ] XML doc comments on endpoints, packages and shared libraries (not asked on every public type in a service)
 - [ ] No dead code, commented-out code, or unreachable branches
 
 ## Output Format

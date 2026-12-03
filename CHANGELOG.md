@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.79 — XML docs and result types in proportion
+- **XML doc comments** go on endpoints (they become the OpenAPI text), packages and shared libraries;
+  inside a service, only where the name can't say it (`coding-style.md`, `code-reviewer`'s checklist).
+- **Expected failures are results in the repo's own type** first; OneOf or ErrorOr where the repo already
+  uses one (`architecture.md`, `csharp-standards.md`, `code-reviewer`).
+
 ## 0.3.78 — tests prove a change the way a client sees it
 - **`rules/testing.md`:** every change with behaviour has an end-to-end test: the write through the API,
   the result read back through the endpoint that returns it (the other service's when it lands there).

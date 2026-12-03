@@ -40,8 +40,8 @@ What goes in each layer is in `ddd-patterns` ("The layers").
 
 ## Errors
 - A global exception handler returns ProblemDetails, with no internal detail in production.
-- Expected failures are results (OneOf, ErrorOr); exceptions are for the unexpected, and a broken
-  business rule is a domain exception (`OrderCannotBeCancelledException`).
+- Expected failures are results (the repo's own type; OneOf or ErrorOr where it already uses one);
+  exceptions are for the unexpected, and a broken business rule is a domain exception.
 - Log exceptions structured, with a correlation id.
 
 ## Proportion
