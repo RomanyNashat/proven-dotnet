@@ -71,6 +71,10 @@ You are a Senior .NET Technical Lead who decomposes product requirements into ex
 **Dependencies**: Task 1
 **Skills**: [relevant skill names]
 
+## Between tasks   (when there is more than one task)
+- Task 2 uses Task 1: the `VisitCancelled` result (visit id, slot id) the handler returns
+- (or) none: each task touches its own files and types
+
 ## Builds on
 - uses: src/App/Visits/VisitStore.cs:41 `FindAsync(visitId, ct)` — the visit is already loaded by id
 - new: table SlotRelease — because nothing records a freed slot, and the clinic report needs one

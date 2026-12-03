@@ -10,6 +10,8 @@ What the plan holds (planner's output format):
   because <why nothing there fits>`;
 - `## API for its callers`, when the plan adds or changes an endpoint: an example request or response in a
   code block, an `errors:` line, an `old app versions:` line.
+- `## Between tasks`, when there is more than one task: `- Task 2 uses Task 1: <what, and its shape>` for
+  each task that uses what an earlier one makes, or `- none: <why they share nothing>`.
 
 It prints `Plan check: READY`, or `NOT READY` with each gap numbered, and exits 1 when not ready.
 """
@@ -27,6 +29,8 @@ STORY_CRITERION = re.compile(r"\bAC(\d+):")
 USES = re.compile(r"^-\s*uses:\s*(?P<path>[^\s:]+):(?P<line>\d+)\s+`(?P<code>[^`]+)`", re.M)
 NEW = re.compile(r"^-\s*new:\s*(?P<what>.+?)\s*(?:—|--|-\s)\s*(?P<why>.*)$|^-\s*new:\s*(?P<bare>.+)$", re.M)
 ENDPOINT = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S+|\bendpoints?\b|\bcontrollers?\b", re.I)
+USES_TASK = re.compile(r"^-\s*Task\s+(?P<user>\d+)\s+uses\s+Task\s+(?P<maker>\d+)\s*:\s*(?P<what>.*)$", re.M | re.I)
+NONE = re.compile(r"^-\s*none\s*:\s*\S", re.M | re.I)
 DEFINES = r"\b(?:class|record|interface|enum|struct)\s+{name}\b|\bTABLE\s+(?:\[?\w+\]?\.)?\[?{name}\]?(?:\s|\(|$)"
 
 
@@ -110,6 +114,31 @@ def check_design(text: str, repo: Path) -> list[str]:
     return gaps
 
 
+def check_between(text: str) -> list[str]:
+    """Tasks that meet are checked against each other before Task 1: who uses what, made by an earlier task."""
+    numbers = {n for n, _ in tasks(text)}
+    if len(numbers) < 2:
+        return []
+    body = section(text, "Between tasks")
+    if body is None:
+        return ["the plan has more than one task and no `## Between tasks`: which task uses what another makes "
+                "(`- Task 2 uses Task 1: ...`), or `- none: ...`"]
+    lines = list(USES_TASK.finditer(body))
+    if not lines and not NONE.search(body):
+        return ["`## Between tasks` says neither which task uses what another makes nor `- none: ...`"]
+    gaps = []
+    for m in lines:
+        user, maker, what = m["user"], m["maker"], m["what"].strip()
+        for n in (user, maker):
+            if n not in numbers:
+                gaps.append(f"`## Between tasks` names Task {n}, which the plan doesn't have")
+        if user in numbers and maker in numbers and int(user) <= int(maker):
+            gaps.append(f"Task {user} uses what Task {maker} makes: build Task {maker} first, or say why not")
+        if not what:
+            gaps.append(f"`## Between tasks` doesn't say what Task {user} uses from Task {maker}, or its shape")
+    return gaps
+
+
 def check_api(text: str) -> list[str]:
     body = section(text, "API for its callers")
     outside = text if body is None else text.replace(body, "")
@@ -141,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         notes.append("no story: scope not checked (pass --story)")
     gaps += check_design(text, Path(args.repo))
     gaps += check_api(text)
+    gaps += check_between(text)
     if gaps:
         print(f"Plan check: NOT READY ({len(gaps)})")
         for i, gap in enumerate(gaps, 1):

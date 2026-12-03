@@ -100,6 +100,10 @@ python ~/.claude/skills/story-check/scripts/plan_check.py plan.md --story story.
   new one the repo already defines is named with its place.
 - **The API's callers:** a plan that adds or changes an endpoint shows an example, the errors, and what old
   app versions see, so the mobile team can build against it before the code exists.
+- **Between tasks:** with more than one task, `## Between tasks` says which task uses what another makes
+  and its shape (`- Task 2 uses Task 1: the result the handler returns (visit id, slot id)`), or `- none:`
+  with why. A task that uses what a later one makes is named, so two tasks don't each assume a different
+  shape for the same thing.
 
 It exits 1 with the gaps numbered. A refused plan goes back to the planner, not to `tdd-guide`.
 

@@ -31,6 +31,10 @@ Patients cancel their own visit up to 2 hours before it starts.
 ### Task 4: Index for the slot lookup (1 / 1 / 2 h)
 **Serves**: enabler: the slot query needs it once visits pass a million rows
 
+## Between tasks
+- Task 2 uses Task 1: the `VisitCancelled` result (visit id, slot id) the handler returns
+- Task 3 uses Task 1: the same result, for the confirmation text
+
 ## Builds on
 - uses: src/Visits/CancelVisit.cs:7 `store.FindAsync(visitId, ct)` — the visit is already loaded by id
 - uses: src/Visits/CancelVisit.cs:8 `visit.PatientId != patientId` — the ownership check is already there
@@ -133,6 +137,41 @@ class PlanCheck(unittest.TestCase):
     def test_windows_line_endings_read_the_same(self):
         done = self.check(GOOD.replace("\n", "\r\n"))
         self.assertEqual(0, done.returncode, done.stdout)
+
+    def test_story_two_tasks_that_meet_are_checked_against_each_other_before_task_one(self):
+        # Given a plan whose tasks use each other's work but say nothing about how they meet
+        plan = GOOD.replace(GOOD[GOOD.index("## Between tasks"):GOOD.index("## Builds on")], "")
+        # When it is checked
+        done = self.check(plan)
+        # Then it is not ready until the plan says which task uses what another makes, or that none do
+        self.assertEqual(1, done.returncode)
+        self.assertIn("no `## Between tasks`", done.stdout)
+
+    def test_a_task_that_uses_what_a_later_task_makes_is_named(self):
+        plan = GOOD.replace("- Task 2 uses Task 1:", "- Task 1 uses Task 2:")
+        done = self.check(plan)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("Task 1 uses what Task 2 makes", done.stdout)
+
+    def test_a_line_naming_a_task_the_plan_doesnt_have_is_named(self):
+        done = self.check(GOOD.replace("- Task 3 uses Task 1:", "- Task 3 uses Task 7:"))
+        self.assertEqual(1, done.returncode)
+        self.assertIn("Task 7", done.stdout)
+
+    def test_a_use_with_no_shape_is_named(self):
+        done = self.check(GOOD.replace("the same result, for the confirmation text", ""))
+        self.assertEqual(1, done.returncode)
+        self.assertIn("doesn't say what Task 3 uses", done.stdout)
+
+    def test_tasks_that_share_nothing_say_so_and_pass(self):
+        section = GOOD[GOOD.index("## Between tasks"):GOOD.index("## Builds on")]
+        plan = GOOD.replace(section, "## Between tasks\n- none: each task touches its own files and types\n\n")
+        self.assertEqual(0, self.check(plan).returncode, self.check(plan).stdout)
+
+    def test_a_one_task_plan_needs_no_between_section(self):
+        one = GOOD[:GOOD.index("### Task 2")] + GOOD[GOOD.index("## Builds on"):]
+        done = self.check(one, story=None)
+        self.assertNotIn("Between tasks", done.stdout)
 
 
 if __name__ == "__main__":
