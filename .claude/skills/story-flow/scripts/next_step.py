@@ -53,7 +53,9 @@ def prepare(data: dict, done: list[str]) -> dict:
     if missing:
         return step("run", "the failing tests before the code" + (", and the abuse cases: the risk is high"
                     if "adversary" in missing else ""), missing, parallel=len(missing) > 1)
-    return step("ask", "prepare is done", question="The questions are answered and the tests are red. Build it?")
+    return step("ask", "prepare is done", question="The questions are answered and the tests are red. Build it? "
+                "(The build can start in a new session with an empty context: the ledger carries the story, and "
+                "`/wake-up` picks it up.)")
 
 
 def build(data: dict, done: list[str]) -> dict:

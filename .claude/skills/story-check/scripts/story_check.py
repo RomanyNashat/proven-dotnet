@@ -17,7 +17,9 @@ It refuses (exit 1, each problem listed):
 - a `stated` quote that isn't in the story, word for word (spacing, case and Arabic letter forms aside);
 - a `code` place whose file doesn't exist or whose line doesn't hold the snippet (within two lines);
 - a `gap` with no question, an `n/a` with no reason;
-- a question a sentence of the story may already answer, unless `not_answered_because` says why it doesn't.
+- a question a sentence of the story may already answer, unless `not_answered_because` says why it doesn't;
+- an open question ("why...", "what about...", "have you considered..."): a question names the case and the
+  choice, or states the reading it took for the owner to correct.
 Otherwise (exit 0) it prints the ruling, READY or NOT READY with the questions, and the table.
 """
 from __future__ import annotations
@@ -63,6 +65,10 @@ def words(text: str) -> set[str]:
 def sentences(story: str) -> list[str]:
     parts = re.split(r"(?<=[.!?؟])\s+|\n+", story)
     return [p.strip(" -*#\t") for p in parts if len(words(p)) >= 2]
+
+
+OPEN = re.compile(r"^\s*(?:why\b|what about\b|how about\b|have you (?:considered|thought)\b|any thoughts\b|"
+                  r"لماذا|ليه|ماذا عن|إيه رأيك|ايه رأيك|هل فكرت)", re.I)
 
 
 def answered_by(question: str, story_sentences: list[str]) -> str | None:
@@ -130,6 +136,9 @@ def check(report: dict, story: str, repo: Path, required: dict[str, str] | None 
             question = i.get("question", "").strip()
             if not question:
                 problems.append(f"{name}: a gap needs the question to ask")
+            elif OPEN.search(question):
+                problems.append(f"{name}: an open question (\"{question}\"). Name the case and the choice, or state the "
+                                "reading you took for the owner to correct: \"I read X as Y: right, or Z?\"")
             elif (s := answered_by(question, story_sentences)) and not i.get("not_answered_because", "").strip():
                 problems.append(f"{name}: the story may already answer this: \"{s}\". Drop the question, or say in "
                                 "`not_answered_because` why that sentence doesn't answer it")

@@ -37,6 +37,10 @@ question for whoever owns the story. Nothing else goes in: no wording, no taste,
 - **One question per gap, and a question a person can answer in a sentence.** It names the case and the
   choice: "If the booking store is down, does the app say so or keep the visit shown as booked?", not
   "What about errors?".
+- **State a reading, don't ask an open question.** When the story half-says something, say how you read it
+  and let the owner correct you: "I read the 2 hours on the clinic's clock, not the patient's phone: right,
+  or the phone's?". Ask only what changes what gets built; "why", "what about" and "have you considered"
+  are refused by the script below.
 - **Never ask what the story answers.** The script below refuses a question a story sentence may answer.
   If that sentence really doesn't answer it (it says 2 hours, not whose clock), say so in
   `not_answered_because`.

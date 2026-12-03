@@ -102,6 +102,15 @@ class Story(unittest.TestCase):
         self.planned(1)
         self.assertIn("Nothing decided outside the story, nothing left for later.", self.mr_notes())
 
+    def test_the_go_to_build_offers_a_fresh_session_from_the_ledger(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("step", "PROJ-123", "qa-engineer")
+        question = self.next()["question"]
+        self.assertIn("Build it?", question)
+        self.assertIn("new session", question)
+        self.assertIn("/wake-up", question)
+
     def test_story_the_task_list_is_the_ledgers_view_from_the_first_step(self):
         # Given a story just started, high risk
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--risk", "high")

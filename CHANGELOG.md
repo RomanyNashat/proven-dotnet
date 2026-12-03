@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.84 — a reading to correct, and a fresh session to build in
+- **`story_check.py` refuses an open question** ("why...", "what about...", "have you considered...", and the
+  same in Arabic): a gap names the case and the choice, or states the reading taken for the owner to correct.
+- **"Build it?" offers a new session:** the ledger carries the story, the answers and the red tests, so the
+  build can start with an empty context; `/wake-up` picks it up.
+
 ## 0.3.83 — tasks that meet are checked before Task 1
 - **`plan_check.py` checks `## Between tasks`:** a plan with more than one task says which task uses what
   another makes and its shape, or that none do. A task that uses what a later task makes, a task the plan

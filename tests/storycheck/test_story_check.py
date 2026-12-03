@@ -97,6 +97,22 @@ class Stories(unittest.TestCase):
                              not_answered_because="AC1 says 2 hours, but not whose clock: the clinic's or the patient's")
         self.assertEqual(0, self.run_check(items).returncode)
 
+    def test_story_an_open_question_is_refused_and_a_reading_to_correct_is_asked(self):
+        # Given gaps asked as open questions: "why", "what about", "have you considered"
+        for question in ("Why can a patient only cancel up to 2 hours before?", "What about errors?",
+                         "Have you considered what happens on a holiday?", "ليه الإلغاء قبلها بساعتين؟"):
+            items = self.replace("touches", verdict="gap", question=question)
+            # When the check runs
+            result = self.run_check(items)
+            # Then it is refused: the question should name the case and the choice, or state a reading to correct
+            self.assertEqual(1, result.returncode, question)
+            self.assertIn("touches: an open question", result.stdout, question)
+
+    def test_a_reading_to_correct_passes(self):
+        items = self.replace("touches", verdict="gap",
+                             question="I read the 2 hours on the clinic's clock, not the patient's phone: right, or the phone's?")
+        self.assertEqual(0, self.run_check(items).returncode, self.run_check(items).stdout)
+
     def test_a_routine_item_left_out_is_refused(self):
         items = [i for i in good_items() if i["item"] != "interruption"]
         self.assertIn("interruption: no entry", self.run_check(items).stdout)
