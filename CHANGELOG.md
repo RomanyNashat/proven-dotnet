@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.77 — a service keeps its own shape
+- **`rules/architecture.md` opens with the service's shape:** a service keeps the shape it has; a new one
+  takes the smallest that fits (simple for most, clean or cqrs with a reason in the ADR). The `DbContext` is
+  the unit of work and the repository, so a simple service has no `IUnitOfWork` or repository over it. The
+  layer and dependency rules now say they are for a four-layer service.
+- `code-reviewer`, `architect` and `/scaffold` follow: no review asks a one-project service to split, and
+  `/scaffold` recommends simple unless the domain needs layers.
+
 ## 0.3.76 — a story's task list from its ledger
 - **`next_step.py KEY --todos`** (`story-flow`): the task list a story shows, read from its ledger. The
   whole path is there from the first step, the planner's tasks join it with their criteria, a task closes
