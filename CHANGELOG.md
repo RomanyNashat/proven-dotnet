@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.83 — tasks that meet are checked before Task 1
+- **`plan_check.py` checks `## Between tasks`:** a plan with more than one task says which task uses what
+  another makes and its shape, or that none do. A task that uses what a later task makes, a task the plan
+  doesn't have, or a use with no shape is named before any code. `planner`'s output and `story-check` show it.
+
 ## 0.3.82 — rulings and what review let through reach the MR
 - **`ledger.py ruling`:** a call the story or the plan didn't settle is recorded with why and what it costs
   if wrong. `ledger.py show` lists the rulings, and the reviewers read them.
