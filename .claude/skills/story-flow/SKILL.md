@@ -55,6 +55,9 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
   (TaskCreate for new items, TaskUpdate for status). The done gate sends a turn back once when the
   ledger changed and the list didn't follow. Nothing is kept twice: a compact or a new session rebuilds the
   list from the ledger.
+- **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
+  answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
+  one full of the prepare stage.
 - **A task closes only on QA's pass.** Green tests alone leave it "awaiting QA". A QA fail counts as a
   failed attempt and sends it back to tdd-guide with QA's evidence.
 - **Three failed attempts stop the task.** A fourth is refused; `ledger.py escalation PROJ-123 T1` prints
