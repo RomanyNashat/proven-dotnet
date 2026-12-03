@@ -566,6 +566,10 @@ class TaskListGate(unittest.TestCase):
                         "python ledger.py escalation PROJ-123 T1"):
             self.assertEqual(0, self.turn(tool_use("Bash", command=command), tool_result("ok")).returncode, command)
 
+    def test_the_api_answer_counts_as_a_write(self):
+        write = tool_use("Bash", command="python ledger.py api PROJ-123 changes --why 'a cancel endpoint'")
+        self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
+
     def test_the_review_verdict_recorded_counts_as_a_write(self):
         write = tool_use("Bash", command="python review_verdict.py --qa q.json --findings f.json --record PROJ-123")
         self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
@@ -687,6 +691,7 @@ class StoryGate(unittest.TestCase):
     def built(self):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
         self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         self.ledger("step", "PROJ-123", "qa-engineer")
         self.ledger("stage", "PROJ-123", "build", "--decision", "build it")
         self.ledger("task", "PROJ-123", "add", "T1", "free the slot", "--criteria", "AC1")

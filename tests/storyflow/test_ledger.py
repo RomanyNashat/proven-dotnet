@@ -38,6 +38,7 @@ class Story(unittest.TestCase):
     def prepared(self, risk="normal"):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--risk", risk)
         self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         self.ledger("step", "PROJ-123", "qa-engineer")
         if risk == "high":
             self.ledger("step", "PROJ-123", "adversary")
@@ -105,11 +106,42 @@ class Story(unittest.TestCase):
     def test_the_go_to_build_offers_a_fresh_session_from_the_ledger(self):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
         self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         self.ledger("step", "PROJ-123", "qa-engineer")
         question = self.next()["question"]
         self.assertIn("Build it?", question)
         self.assertIn("new session", question)
         self.assertIn("/wake-up", question)
+
+    def test_story_an_api_story_draws_its_contract_before_any_test(self):
+        # Given a story checked, which adds an endpoint the mobile and integration teams will call
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        self.ledger("step", "PROJ-123", "story-check")
+        # When the session asks what's next, it is asked whether the story touches the API
+        asked = self.next()
+        self.assertEqual("ask", asked["action"])
+        self.assertIn("add or change an endpoint", asked["question"])
+        self.ledger("api", "PROJ-123", "changes", "--why", "a new cancel endpoint")
+        # Then the contract is drawn before the tests, and the tests are written against it
+        self.assertEqual(("run", ["contract"]), (self.next()["action"], self.next()["agents"]))
+        self.ledger("step", "PROJ-123", "contract")
+        tests = self.next()
+        self.assertEqual(["qa-engineer"], tests["agents"])
+        self.assertIn("against the contract", tests["why"])
+        todos = {t["subject"]: t["status"] for t in self.todos()}
+        self.assertEqual("completed", todos["PROJ-123: Contract drawn and sent"])
+
+    def test_a_story_with_no_endpoint_goes_straight_to_its_tests(self):
+        self.ledger("start", "PROJ-123", "--title", "Nightly reminder job")
+        self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("api", "PROJ-123", "none", "--why", "a job, no endpoint")
+        self.assertEqual(["qa-engineer"], self.next()["agents"])
+        self.assertNotIn("PROJ-123: Contract drawn and sent", [t["subject"] for t in self.todos()])
+
+    def test_the_api_answer_needs_its_reason(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        refused = self.ledger("api", "PROJ-123", "none", ok=False)
+        self.assertIn("--why", refused.stderr)
 
     def test_story_the_task_list_is_the_ledgers_view_from_the_first_step(self):
         # Given a story just started, high risk
@@ -133,6 +165,7 @@ class Story(unittest.TestCase):
         self.assertEqual("completed", todos["PROJ-123: Story check"])
         self.assertEqual("in_progress", todos["PROJ-123: Q1: Do guardians get the notice?"])
         self.ledger("question", "PROJ-123", "answer", "Q1", "--answer", "yes, both")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         self.ledger("step", "PROJ-123", "qa-engineer")
         todos = {t["subject"]: t["status"] for t in self.todos()}
         self.assertEqual("completed", todos["PROJ-123: Q1: Do guardians get the notice?"])
@@ -233,6 +266,7 @@ class Story(unittest.TestCase):
         self.ledger("question", "PROJ-123", "add", "Do guardians get the notice?")
         self.assertEqual(("ask", "Do guardians get the notice?"), (self.next()["action"], self.next()["question"]))
         self.ledger("question", "PROJ-123", "answer", "Q1", "--answer", "yes, both")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         self.ledger("step", "PROJ-123", "qa-engineer")
         step = self.next()
         self.assertEqual("ask", step["action"])
@@ -241,6 +275,7 @@ class Story(unittest.TestCase):
     def test_a_high_risk_story_runs_qa_engineer_and_adversary_together(self):
         self.ledger("start", "PROJ-123", "--title", "Share a record with a guardian", "--risk", "high")
         self.ledger("step", "PROJ-123", "story-check")
+        self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
         step = self.next()
         self.assertEqual(("run", ["qa-engineer", "adversary"], True), (step["action"], step["agents"], step["parallel"]))
 

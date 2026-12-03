@@ -33,6 +33,8 @@ from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
 STAGES = ("prepare", "build", "review", "done")
+API_QUESTION = ("Does this story add or change an endpoint another team calls (web, mobile, the integration team)? "
+                "Record it: `ledger.py api {key} changes --why \"...\"` or `ledger.py api {key} none --why \"...\"`.")
 
 
 def step(action: str, why: str, agents: list[str] | None = None, task: str | None = None,
@@ -48,11 +50,20 @@ def prepare(data: dict, done: list[str]) -> dict:
         if not q["answer"]:
             return step("ask", f"{q['id']} is open; record the answer with `ledger.py question ... answer`",
                         question=q["text"])
+    if data.get("api") is None:
+        return step("ask", "the contract comes first when the API changes",
+                    question=API_QUESTION.format(key=data["key"]))
+    api = data["api"]["changes"]
+    if api and "contract" not in done:
+        return step("run", "the final contract before any test or code: every endpoint as code with no logic, the "
+                    "OpenAPI file exported and sent to the teams that call it (`api-contract-evolution`, Contract first)",
+                    ["contract"])
     wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
     missing = [a for a in wanted if a not in done]
     if missing:
-        return step("run", "the failing tests before the code" + (", and the abuse cases: the risk is high"
-                    if "adversary" in missing else ""), missing, parallel=len(missing) > 1)
+        return step("run", "the failing tests before the code" + (", written against the contract" if api else "")
+                    + (", and the abuse cases: the risk is high" if "adversary" in missing else ""),
+                    missing, parallel=len(missing) > 1)
     return step("ask", "prepare is done", question="The questions are answered and the tests are red. Build it? "
                 "(The build can start in a new session with an empty context: the ledger carries the story, and "
                 "`/wake-up` picks it up.)")
@@ -110,13 +121,16 @@ def current_item(data: dict, now: dict) -> str | None:
         return now["task"]  # tdd-guide on it, QA's check of it, or its escalation
     if now["action"] == "run":
         agents = set(now["agents"])
-        for item, names in (("story-check", {"story-check"}), ("tests", {"qa-engineer", "adversary"}),
+        for item, names in (("story-check", {"story-check"}), ("contract", {"contract"}),
+                            ("tests", {"qa-engineer", "adversary"}),
                             ("planner", {"planner"}), ("reviewers", set(REVIEWERS)),
                             ("verify-findings", {"verify-findings"}), ("qa-scan", {"qa-scan"}),
                             ("verdict", {"review-verdict"})):
             if agents & names:
                 return item
     if now["action"] == "ask":
+        if data["stage"] == "prepare" and data.get("api") is None and "endpoint another team calls" in (now["question"] or ""):
+            return "api"
         asked = next((q["id"] for q in data["questions"] if not q["answer"] and q["text"] == now["question"]), None)
         return asked or {"prepare": "go-build", "build": "go-review", "review": "go-mr"}.get(data["stage"])
     return None
@@ -133,6 +147,11 @@ def todos(data: dict, now: dict) -> list[dict]:
     items = [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
     items += [(q["id"], f"{q['id']}: {q['text']}", f"Waiting for the answer to {q['id']}", bool(q["answer"]))
               for q in data["questions"]]
+    api = data.get("api")
+    items.append(("api", "Does it change the API?", "Waiting for the API answer", past("prepare") or api is not None))
+    if api and api["changes"]:
+        items.append(("contract", "Contract drawn and sent", "Drawing the contract",
+                      past("prepare") or "contract" in steps["prepare"]))
     items += [("tests", f"Failing tests ({' and '.join(wanted)})", "Writing the failing tests",
                past("prepare") or all(a in steps["prepare"] for a in wanted)),
               ("go-build", "Waiting on you: build it?", "Waiting for the go to build", past("prepare")),

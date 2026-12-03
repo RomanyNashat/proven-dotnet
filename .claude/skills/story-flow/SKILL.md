@@ -55,6 +55,10 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
   (TaskCreate for new items, TaskUpdate for status). The done gate sends a turn back once when the
   ledger changed and the list didn't follow. Nothing is kept twice: a compact or a new session rebuilds the
   list from the ledger.
+- **A story that adds or changes an endpoint draws its contract first.** After the story check,
+  `ledger.py api KEY changes|none --why` records whether it does; when it does, the `contract` step draws
+  the final contract as code with no logic, exports it and sends it as a file (`api-contract-evolution`,
+  Contract first), and the failing tests are written against it.
 - **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
   answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
   one full of the prepare stage.

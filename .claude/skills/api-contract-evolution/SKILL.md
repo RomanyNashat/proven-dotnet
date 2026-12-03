@@ -1,7 +1,7 @@
 ---
 name: api-contract-evolution
-description: "Change an API installed mobile apps call without breaking them: enums, removed or required fields, oasdiff, changes for the mobile team."
-version: 1.1.0
+description: "Draw an API contract before the code and hold the build to it; change an API installed mobile apps call without breaking them: enums, oasdiff, changes for the mobile team."
+version: 1.2.0
 ---
 
 # Changing an API that installed apps call
@@ -9,6 +9,45 @@ version: 1.1.0
 A web page updates with the release. An app on a phone doesn't: some patients stay on an old version for
 months. So every response has to stay readable by every app version you still support, and every request
 those versions send has to keep working.
+
+## Contract first
+
+When a story or an epic adds or changes an endpoint, the final contract is drawn before any test or code,
+and sent as a file to every team that calls it (web, mobile, the gateway's integration team), so they work
+while you build. In a story's ledger this is the `contract` step, after the story check (`story-flow`).
+
+1. **Draw it as code with no logic.** Each endpoint mapped with its route and method; its request and
+   response as records with every field (type, nullable, required, enum, the column's max length); its
+   results typed (`Results<Ok<VisitDto>, NotFound, ProblemHttpResult>`); validation as 400 and each other
+   failure as ProblemDetails with its error code; permission, headers, paging; an example where the shape
+   isn't obvious. The handler bodies wait for the build. `api-design` has each piece.
+2. **Export it.** The tests start the app in a test host (`testing-integration`) and save what
+   `/openapi/v1.json` serves (or the Swagger JSON the service already serves) to
+   `artifacts/openapi.built.json`; or generate it at build time (`Microsoft.Extensions.ApiDescription.Server`).
+3. **Accept it and send it.** The file becomes the agreed contract, committed in the service:
+
+```bash
+python ~/.claude/skills/api-contract-evolution/scripts/contract_check.py accept artifacts/openapi.built.json \
+  contracts/visits.openapi.json --handoff handoff.md --headers App-Version,x-language
+```
+
+   The first time there is no handoff: the file is what you send. An epic has one contract; each story
+   builds its part of it.
+4. **Hold the build to it.** After the tests export the built document, the pipeline (or the developer
+   before an MR) runs:
+
+```bash
+python ~/.claude/skills/api-contract-evolution/scripts/contract_check.py diff contracts/visits.openapi.json \
+  artifacts/openapi.built.json
+```
+
+   It exits 1 when the built API differs, naming each endpoint and what the difference means for an app
+   already installed, and any other difference by its place in the document. The title, version and
+   servers are not the contract. A change made on purpose goes through `accept` again, and its
+   `handoff.md` goes to the same teams.
+
+The failing tests (`qa-engineer`) are written against the contract: each journey calls the endpoints as
+drawn and reads back through them (`rules/testing.md`).
 
 ## What breaks an installed app
 

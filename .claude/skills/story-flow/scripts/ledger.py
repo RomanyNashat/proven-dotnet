@@ -7,6 +7,7 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py start KEY --title "..." [--risk normal|high]
     ledger.py step KEY <agent or check>              one done in this stage (story-check, qa-engineer, ...)
     ledger.py question KEY add "..." | answer Q1 --answer "..."
+    ledger.py api KEY changes|none --why "..."       does the story add or change an endpoint?
     ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
     ledger.py task KEY add T1 "title" --criteria AC1,AC2
     ledger.py task KEY attempt T1 --result pass|fail --evidence "..."
@@ -131,6 +132,9 @@ def run(args: argparse.Namespace) -> int:
             if not q or not args.answer:
                 sys.exit("ledger: `question KEY answer Q1 --answer \"...\"`")
             q["answer"] = args.answer
+    elif args.command == "api":
+        data["api"] = {"changes": args.answer == "changes", "why": args.why}
+        tick(data)
     elif args.command == "stage":
         if not args.decision:
             sys.exit("ledger: a stage moves on the developer's answer: add --decision \"what they said\"")
@@ -240,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("step"); s.add_argument("key"); s.add_argument("name")
     s = sub.add_parser("question"); s.add_argument("key"); s.add_argument("action", choices=("add", "answer"))
     s.add_argument("text"); s.add_argument("--answer")
+    s = sub.add_parser("api"); s.add_argument("key"); s.add_argument("answer", choices=("changes", "none"))
+    s.add_argument("--why", required=True)
     s = sub.add_parser("stage"); s.add_argument("key"); s.add_argument("to", choices=STAGES); s.add_argument("--decision")
     s = sub.add_parser("task"); s.add_argument("key"); s.add_argument("action", choices=("add", "attempt", "qa"))
     s.add_argument("id"); s.add_argument("text", nargs="?"); s.add_argument("--criteria")

@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.85 — contract first
+- **A story records whether it adds or changes an endpoint** (`ledger.py api KEY changes|none --why`), asked
+  right after the story check. When it does, the `contract` step comes before any test: the final contract
+  drawn as code with no logic, exported, accepted and sent as a file; the failing tests are written against
+  it. The task list shows both.
+- **`contract_check.py`** (`api-contract-evolution`, "Contract first"): `diff` exits 1 when the built API
+  differs from the agreed contract, naming each endpoint and what it means for an installed app, and any
+  other difference by its place; `accept` makes the built document the agreed one, written the same way
+  every time, and writes the handoff for the teams that call it.
+
 ## 0.3.84 — a reading to correct, and a fresh session to build in
 - **`story_check.py` refuses an open question** ("why...", "what about...", "have you considered...", and the
   same in Arabic): a gap names the case and the choice, or states the reading taken for the owner to correct.
