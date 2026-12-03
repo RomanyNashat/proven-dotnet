@@ -46,6 +46,55 @@ python ~/.claude/skills/api-contract-evolution/scripts/contract_check.py diff co
    servers are not the contract. A change made on purpose goes through `accept` again, and its
    `handoff.md` goes to the same teams.
 
+The same gate inside the service's tests, so it fails wherever the tests run: the test exports the built
+document on every run (for `diff` to explain) and compares it with the agreed file, leaving out what isn't
+the contract.
+
+<!-- sample: tests/SkillSamples.Tests/Contracts/AgreedContract.cs -->
+```csharp
+public static class AgreedContract
+{
+    public static bool Matches(string agreedJson, string builtJson) =>
+        JsonNode.DeepEquals(WithoutBuildDetails(agreedJson), WithoutBuildDetails(builtJson));
+
+    private static JsonObject WithoutBuildDetails(string json)
+    {
+        var document = JsonNode.Parse(json)!.AsObject();
+        document.Remove("info");
+        document.Remove("servers");
+        return document;
+    }
+}
+```
+
+<!-- sample: tests/SkillSamples.Tests/Contracts/ContractFirstTests.cs -->
+```csharp
+    // Exported on every run, so `contract_check.py diff` can say what differs when the test fails.
+    private static async Task<string> BuiltContractAsync(bool newRequiredField = false)
+    {
+        await using var api = await VisitsApi.StartV2Async(newRequiredField);
+        var json = await api.GetTestClient().GetStringAsync("/openapi/v1.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(Built)!);
+        await File.WriteAllTextAsync(Built, json);
+        return json;
+    }
+
+    [Fact]
+    public async Task Contract_TheBuiltApiIsTheAgreedOne()
+    {
+        var built = await BuiltContractAsync();
+
+        Assert.True(AgreedContract.Matches(await File.ReadAllTextAsync(Agreed), built),
+            $"The built API differs from the contract the other teams were sent. What differs: "
+            + $"python contract_check.py diff \"{Agreed}\" \"{Built}\"");
+    }
+```
+
+Tested: the built API matches the agreed file, and still does when only the title, version and servers
+change. As a story, the contract was sent, then a later change made `reason` required on a new visit, and
+the build stops. On a slim image the built API is still the agreed one, and CI runs `contract_check.py
+diff` on the exported file as a pipeline would.
+
 The failing tests (`qa-engineer`) are written against the contract: each journey calls the endpoints as
 drawn and reads back through them (`rules/testing.md`).
 
