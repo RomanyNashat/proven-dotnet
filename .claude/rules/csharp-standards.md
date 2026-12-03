@@ -34,5 +34,5 @@
 - Lazy loading in EF Core: explicit `.Include()` or projections.
 - God controllers: at most 5 to 7 endpoints per controller or endpoint group.
 - Anemic domain models: entities have behaviour, not just properties.
-- Exceptions for control flow: a Result or OneOf for expected failures.
+- Exceptions for control flow: expected failures are results, the repo's own type first.
 - `catch (Exception) { }`: never swallow an exception.
