@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.78 — tests prove a change the way a client sees it
+- **`rules/testing.md`:** every change with behaviour has an end-to-end test: the write through the API,
+  the result read back through the endpoint that returns it (the other service's when it lands there).
+  The database only for state no endpoint shows, with a comment; never an endpoint added for a test; a
+  later effect polled through the API to a deadline. Mocks are for logic with branches, not wiring.
+- `qa-engineer` writes at least one such journey per story; `e2e-runner`, `testing-integration` (§3 and the
+  review checklist) and `testing-tdd` say the same.
+
 ## 0.3.77 — a service keeps its own shape
 - **`rules/architecture.md` opens with the service's shape:** a service keeps the shape it has; a new one
   takes the smallest that fits (simple for most, clean or cqrs with a reason in the ADR). The `DbContext` is

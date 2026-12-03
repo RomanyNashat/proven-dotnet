@@ -27,4 +27,8 @@ it, then clean up with the tests green. No implementation code without a failing
 - Every test runs alone and in any order.
 - Never the EF InMemory provider: Testcontainers with the real engine.
 - Integration tests use `IAsyncLifetime` for setup and teardown.
-- Test doubles in unit tests; real dependencies, through Testcontainers, in integration tests.
+- **Every change with behaviour has an end-to-end test, checked as a client sees it:** write through the
+  API, read the result back through the endpoint that returns it (the other service's, when it lands
+  there). The database only when no endpoint shows it, with a comment saying why; never an endpoint added
+  for a test. A later effect is polled through the API to a deadline, never slept on.
+- Mocks for logic with branches, not to test wiring; real dependencies through Testcontainers.

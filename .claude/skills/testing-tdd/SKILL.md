@@ -117,6 +117,10 @@ public sealed class BookingTests
 
 ## Handler tests with Moq
 
+Mock where the handler has logic with branches worth testing alone (a rule, a decision, an error path).
+Wiring (a handler that loads, calls and saves) is proven end to end instead: through the API and read
+back through the API (`rules/testing.md`, `testing-integration` §3).
+
 <!-- sample: tests/SkillSamples.Tests/Tdd/BookSlotHandlerTests.cs -->
 ```csharp
 public sealed class BookSlotHandlerTests
@@ -391,6 +395,7 @@ reached, and `VerifyAll()` on that mock fails, which is how to find it.
 - FluentAssertions pinned `[7.0.0,8.0.0)`; Moq or NSubstitute, never both in one project.
 - A `FakeTimeProvider` for time, injected into AutoFixture too.
 - Theories at the edges; verify the side effects that matter, not every call.
+- Mocks for logic with branches; the story itself is proven end to end through the API.
 - No culture set in unit tests.
 - Find the statics before testing existing code (`find_references`); move them behind a seam only
   after a characterization test.
