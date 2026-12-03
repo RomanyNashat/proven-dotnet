@@ -220,8 +220,29 @@ their own orders. On a slim image (no ICU, no tzdata), the API creates, reads an
   (`IAsyncLifetime`). For a large suite, one factory for many classes through a collection fixture.
 
 **Prove a change the way a client sees it.** The write goes through the API and the result is read back
-through the endpoint that returns it, as the owner's read does in the test above: a 201 or a 200 on the
-write proves nothing if the read still shows the old value. When the effect lands in another service, read
+through the endpoint that returns it: a 201 or a 204 on the write proves nothing if the read still shows
+the old value (a forgotten `SaveChangesAsync`, a tracked copy changed instead of the row).
+
+<!-- sample: tests/SkillSamples.Tests/Integration/OrdersApiTests.cs -->
+```csharp
+    [Fact]
+    public async Task CancelOrder_PendingOrder_TheReadShowsItCancelled()
+    {
+        using var owner = ClientFor(7);
+        using var created = await owner.PostAsJsonAsync("/orders", new CreateOrder(3, 1));
+        var order = await created.Content.ReadFromJsonAsync<OrderDto>();
+
+        using var cancelled = await owner.PostAsync($"/orders/{order!.Id}/cancel", null);
+
+        // The 204 says the request was accepted; the read is what says the order changed (rules/testing.md).
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal("Cancelled", (await owner.GetFromJsonAsync<OrderDto>($"/orders/{order.Id}"))!.Status);
+    }
+```
+
+As a story: a patient cancels, then taps cancel again on a screen that hadn't refreshed; the second is a
+409, and the order and their list both read back cancelled, once. Someone else's cancel is 404 and the
+order reads back pending. On a slim image, a cancel is read back cancelled on PostgreSQL. When the effect lands in another service, read
 it from that service's API. Read the database only for state no endpoint shows (an audit row, a
 soft-deleted record), with a comment saying why, and never add an endpoint just for a test. An effect that
 arrives later (a consumer, an outbox relay) is polled through the API until a deadline, never waited on

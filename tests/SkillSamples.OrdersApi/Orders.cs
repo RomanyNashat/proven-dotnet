@@ -23,6 +23,18 @@ public sealed class Order
     public int Quantity { get; private set; }
 
     public string Status { get; private set; } = "Pending";
+
+    /// <summary>Cancels a pending order; false when it was already cancelled.</summary>
+    public bool Cancel()
+    {
+        if (Status == "Cancelled")
+        {
+            return false;
+        }
+
+        Status = "Cancelled";
+        return true;
+    }
 }
 
 public sealed record CreateOrder(int ProductId, int Quantity);
@@ -91,6 +103,7 @@ public static class OrderEndpoints
         orders.MapPost("/", Create);
         orders.MapGet("/{id:int}", GetById);
         orders.MapGet("/", ListMine);
+        orders.MapPost("/{id:int}/cancel", Cancel);
     }
 
     private static int CallerId(ClaimsPrincipal user) => int.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!, System.Globalization.CultureInfo.InvariantCulture);
@@ -122,6 +135,25 @@ public static class OrderEndpoints
             .Select(o => new OrderDto(o.Id, o.ProductId, o.Quantity, o.Status))
             .SingleOrDefaultAsync(ct);
         return order is null ? TypedResults.NotFound() : TypedResults.Ok(order);
+    }
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> Cancel(
+        int id, ClaimsPrincipal user, OrdersDbContext db, CancellationToken ct)
+    {
+        var callerId = CallerId(user);
+        var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id && o.OwnerId == callerId, ct);
+        if (order is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!order.Cancel())
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "The order is already cancelled");
+        }
+
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<List<OrderDto>>> ListMine(ClaimsPrincipal user, OrdersDbContext db, CancellationToken ct)

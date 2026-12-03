@@ -119,7 +119,10 @@ public sealed class BookingTests
 
 Mock where the handler has logic with branches worth testing alone (a rule, a decision, an error path).
 Wiring (a handler that loads, calls and saves) is proven end to end instead: through the API and read
-back through the API (`rules/testing.md`, `testing-integration` §3).
+back through the API (`rules/testing.md`, `testing-integration` §3). This handler is in a four-layer
+service, where Application sees ports, not the `DbContext`; in a one-project service the same handler
+uses the `DbContext`, its branches are tested against the real database, and no ports are added just to
+mock them (`rules/architecture.md`).
 
 <!-- sample: tests/SkillSamples.Tests/Tdd/BookSlotHandlerTests.cs -->
 ```csharp
