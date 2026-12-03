@@ -40,8 +40,12 @@ python $S/ledger.py stage PROJ-123 build --decision "answers in, build it"   # t
 python $S/ledger.py task PROJ-123 add T1 "Free the slot" --criteria AC1,EC1
 python $S/ledger.py task PROJ-123 attempt T1 --result pass --evidence "CancelVisitTests green"
 python $S/ledger.py task PROJ-123 qa T1 --result pass --evidence "AC1 and EC1 each fail on a wrong slot"
+python $S/ledger.py ruling PROJ-123 "A cancel frees the slot at once" --why "the story names no delay" \
+  --cost "a slot booked that should have waited"                 # a call the story didn't settle
 python $S/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json --record PROJ-123
+python $S/ledger.py defer PROJ-123 "No visit id in the cancel log" --severity should --where VisitService.cs:88
 python $S/ledger.py show PROJ-123
+python $S/ledger.py mr-notes PROJ-123                             # for the MR description
 ```
 
 - **The task list is the ledger's view.** `next_step.py PROJ-123 --todos` prints the list to show: the whole
@@ -62,6 +66,12 @@ python $S/ledger.py show PROJ-123
   isn't proven, a change went unnoticed by every test, or the tests weren't measured; else READY. A big
   change with no finding at all gets a note to look again. The TDD gate holds push commands or an MR once
   while a story's ledger isn't at READY.
+- **A call the story or the plan doesn't settle is a ruling,** recorded with why and what it costs if
+  wrong. An agent's handoff `decisions` that go beyond the story are recorded the same way. The reviewers
+  read them (`ledger.py show`), and a ruling a reviewer disagrees with is a finding like any other.
+- **What review lets through is kept:** `review_verdict.py --record` keeps each nit, and a should the
+  developer chooses to leave is `ledger.py defer`. `ledger.py mr-notes` prints the rulings and what was left,
+  for the MR description, so neither depends on what a compact remembers.
 - **Each agent ends with the handoff block** (`handoff.schema.json`: done, files, decisions, open,
   next_needs, evidence). planner, qa-engineer, adversary and tdd-guide carry a hook that sends an answer
   back when a field is missing. Record from it: its `evidence` goes into `attempt`/`qa`, its `open` into

@@ -80,6 +80,23 @@ class ReviewVerdict(unittest.TestCase):
         ledger = json.loads((repo / ".claude/story/PROJ-123/ledger.json").read_text(encoding="utf-8"))
         self.assertEqual(("NEEDS WORK", ["T2"]), (ledger["verdicts"][-1]["verdict"], ledger["verdicts"][-1]["tasks"]))
 
+    def test_story_nits_review_let_through_are_kept_for_the_mr(self):
+        # Given a READY review with two nits the fresh agent confirmed
+        repo = self.dir / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        run = lambda *a: subprocess.run([sys.executable, str(SCRIPTS / "ledger.py"), "--repo", str(repo), *a],
+                                        check=True, capture_output=True, text=True, encoding="utf-8")
+        run("start", "PROJ-123", "--title", "Cancel a visit")
+        nits = [{"severity": "nit", "where": "code", "task": "T1", "text": "Name the window", "at": "Booking.cs:12"},
+                {"severity": "nit", "where": "code", "text": "A comment says what, not why"}]
+        # When the verdict is recorded
+        self.assertEqual("READY", self.verdict(QA_YES, nits, "--record", "PROJ-123", "--repo", str(repo))["verdict"])
+        # Then both nits are in the MR text, so a compact after review can't lose them
+        notes = run("mr-notes", "PROJ-123").stdout
+        self.assertIn("- (nit) Name the window (Booking.cs:12, T1)", notes)
+        self.assertIn("- (nit) A comment says what, not why", notes)
+
 
 if __name__ == "__main__":
     unittest.main()

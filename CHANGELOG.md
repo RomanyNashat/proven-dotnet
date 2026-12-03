@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.82 — rulings and what review let through reach the MR
+- **`ledger.py ruling`:** a call the story or the plan didn't settle is recorded with why and what it costs
+  if wrong. `ledger.py show` lists the rulings, and the reviewers read them.
+- **`ledger.py defer`**, and `review_verdict.py --record` keeps each nit: what review let through is kept in
+  the ledger, once each.
+- **`ledger.py mr-notes`** prints both for the MR description ("Decided while building", "Left for later"),
+  and READY's question points at it, so neither depends on what a compact remembers.
+
 ## 0.3.81 — every skill survives a compact whole
 - **After a compact, Claude Code attaches each skill the session used again, cut at about 20,000
   characters**; whatever came after the cut was gone. Seven skills were longer: `story-engine` (34,056),

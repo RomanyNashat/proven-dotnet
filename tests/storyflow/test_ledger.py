@@ -55,6 +55,53 @@ class Story(unittest.TestCase):
     def todos(self, key="PROJ-123"):
         return self.next(key)["todos"]
 
+    def mr_notes(self, key="PROJ-123"):
+        return self.ledger("mr-notes", key).stdout
+
+    def test_story_a_call_the_story_didnt_settle_reaches_review_and_the_mr(self):
+        # Given a story in build, where the session had to decide something the story doesn't say
+        self.planned(1)
+        self.ledger("ruling", "PROJ-123", "A cancelled visit frees the slot at once, not at midnight",
+                    "--why", "the story says the slot is offered again and names no time",
+                    "--cost", "if the clinic wanted a cool-off, a slot is booked that should have waited")
+        # When the work reaches review and the MR text is drawn from the ledger
+        shown = self.ledger("show", "PROJ-123").stdout
+        notes = self.mr_notes()
+        # Then the ruling is listed for the reviewers and in the MR, with why and what it costs if wrong
+        self.assertIn("R1 ruling: A cancelled visit frees the slot at once", shown)
+        self.assertIn("## Decided while building", notes)
+        self.assertIn("A cancelled visit frees the slot at once, not at midnight: the story says the slot is offered "
+                      "again and names no time. If wrong: if the clinic wanted a cool-off", notes)
+
+    def test_a_ruling_without_its_reason_or_its_cost_is_refused(self):
+        self.planned(1)
+        done = self.ledger("ruling", "PROJ-123", "free the slot at once", "--why", "the story", ok=False)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("--cost", done.stderr)
+
+    def test_story_what_review_let_through_is_in_the_mr_not_lost_in_a_compact(self):
+        # Given review let two findings through: a should the developer chose to leave, and a nit
+        self.planned(1)
+        self.ledger("defer", "PROJ-123", "The cancel log line has no visit id", "--severity", "should",
+                    "--where", "VisitService.cs:88", "--task", "T1")
+        self.ledger("defer", "PROJ-123", "Name the 2-hour window as a constant", "--severity", "nit")
+        # When the MR text is drawn from the ledger
+        notes = self.mr_notes()
+        # Then both are listed under what was left for later, with where and how serious
+        self.assertIn("## Left for later", notes)
+        self.assertIn("- (should) The cancel log line has no visit id (VisitService.cs:88, T1)", notes)
+        self.assertIn("- (nit) Name the 2-hour window as a constant", notes)
+
+    def test_the_same_finding_deferred_twice_is_listed_once(self):
+        self.planned(1)
+        for _ in range(2):
+            self.ledger("defer", "PROJ-123", "Name the window", "--severity", "nit", "--where", "Booking.cs:12")
+        self.assertEqual(1, self.mr_notes().count("Name the window"))
+
+    def test_a_story_with_nothing_decided_or_left_says_so(self):
+        self.planned(1)
+        self.assertIn("Nothing decided outside the story, nothing left for later.", self.mr_notes())
+
     def test_story_the_task_list_is_the_ledgers_view_from_the_first_step(self):
         # Given a story just started, high risk
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--risk", "high")

@@ -5,7 +5,8 @@
                       [--record KEY --repo DIR]
 
 qa.json is `qa_verdict.py --json`. findings.json is the list the fresh agent confirmed, each
-`{"severity": "blocker|should|nit", "where": "code|story|design", "task": "T2", "text": "..."}`.
+`{"severity": "blocker|should|nit", "where": "code|story|design", "task": "T2", "text": "...", "at": "File.cs:12"}`.
+With --record, each nit also goes to the ledger's findings left for later (`ledger.py mr-notes`).
 
 NOT READY: the problem is in the story or the design (a confirmed blocker there, or criteria only
            inferred and not yet confirmed): back to prepare with the question, before more code.
@@ -67,6 +68,13 @@ def main(argv: list[str] | None = None) -> int:
         done = subprocess.run(cmd, capture_output=True, text=True)
         if done.returncode:
             sys.exit(done.stderr.strip() or "review_verdict: couldn't record the verdict")
+        # Nits don't change the verdict; they go to the ledger so the MR lists them after any compact.
+        for f in findings:
+            if f.get("severity") == "nit":
+                defer = [sys.executable, str(Path(__file__).with_name("ledger.py")), "--repo", a.repo, "defer", a.record,
+                         f["text"], "--severity", "nit"] + (["--where", f["at"]] if f.get("at") else []) \
+                    + (["--task", f["task"]] if f.get("task") else [])
+                subprocess.run(defer, capture_output=True, text=True, check=True)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=1))
     else:
