@@ -13,8 +13,15 @@ pattern = re.compile(r"<!-- sample: (?P<path>[^ ]+) -->\s*\n```[a-z]*\n(?P<code>
 problems, checked = [], 0
 # Installed skills and the per-project ones a repo copies in: both show tested code.
 skills = sorted([*(root / ".claude" / "skills").glob("*/SKILL.md"), *(root / "project-skills").glob("*/SKILL.md")])
+
+
+def text_of(skill):
+    """A skill's SKILL.md and the reference files it reads at the step that needs them."""
+    return "\n".join(f.read_text(encoding="utf-8") for f in [skill, *sorted(skill.parent.glob("references/*.md"))])
+
+
 for skill in skills:
-    for m in pattern.finditer(skill.read_text(encoding="utf-8")):
+    for m in pattern.finditer(text_of(skill)):
         checked += 1
         source = root / m["path"]
         if not source.exists():
@@ -29,7 +36,7 @@ required = {l.strip() for l in (root / "tests" / "story-and-production.txt").rea
             if l.strip() and not l.startswith("#")}
 pending = []
 for skill in skills:
-    paths = [m["path"] for m in pattern.finditer(skill.read_text(encoding="utf-8"))]
+    paths = [m["path"] for m in pattern.finditer(text_of(skill))]
     if not paths:
         continue
     # A sample's tests live in its area of the test project (tests/SkillSamples.Tests/<Area>/), which can

@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.81 — every skill survives a compact whole
+- **After a compact, Claude Code attaches each skill the session used again, cut at about 20,000
+  characters**; whatever came after the cut was gone. Seven skills were longer: `story-engine` (34,056),
+  `handover`, `localization`, `outbox`, `production-diagnostics`, `efcore-patterns` and `testing-tdd`. Their
+  reference material moved to `references/*.md`; each heading stays in SKILL.md and says when to read its
+  file, so section citations (`story-engine` §4.2) still lead there. The largest is now 16,218.
+- **`check-skill-size.py`** fails CI on a SKILL.md of 20,000 characters or more; the sample check reads
+  `references/` too.
+
 ## 0.3.80 — the samples read the change back
 - **The orders API sample cancels an order, and its tests read the change back** through `GET`: a cancel is
   204 and the order reads `Cancelled`; someone else's cancel is 404 and the order reads `Pending`. As a
