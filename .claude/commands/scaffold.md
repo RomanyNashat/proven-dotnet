@@ -25,7 +25,8 @@ See `skills/scaffold-from-sql/`. Plan Mode; the developer approves before anythi
 ### Flag behavior
 - **All three flags provided** → generate immediately, no questions
 - **Some missing** → ask only the missing questions:
-  1. Architecture? → simple / clean / cqrs
+  1. Architecture? → simple / clean / cqrs (simple unless the domain has rules worth their own layer, or
+     several people build parts of it: `rules/architecture.md`)
   2. API style? → minimal-api / controllers
   3. Database? → postgres / sqlserver (if the repo already has one, say which and confirm)
 
@@ -55,7 +56,8 @@ Replace `<n>` with the actual service name in all templates.
 
 ### --simple (single project, direct data access)
 
-**When to use**: Small services, CRUD APIs, internal tools, prototypes, lookup services.
+**When to use**: Most services: CRUD APIs, lookups, integrations, internal tools. The `DbContext` is the
+unit of work and the repository; no layer of interfaces over it.
 
 **Structure**:
 ```

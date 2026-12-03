@@ -1,6 +1,17 @@
 # Architecture Standards
 
-## Clean Architecture layers
+## A service's shape
+- A service keeps the shape it has: new code follows it, and a review doesn't ask a one-project service
+  to become four.
+- A new service takes the smallest shape that fits (`/scaffold`): **simple** (one project) for most;
+  **clean** (four layers) when the domain has rules worth keeping apart from the frameworks, or several
+  people build parts of it; **cqrs** when reads and writes really differ. The ADR says which and why.
+- EF Core's `DbContext` is the unit of work and the repository: a simple service uses it directly, with
+  no `IUnitOfWork` or generic repository over it. A repository is for an aggregate loaded and saved whole
+  (`ddd-patterns`); an `IUnitOfWork` port is for a layered service, where Application can't see the
+  `DbContext` (`design-patterns` §4).
+
+## Clean Architecture layers (a four-layer service)
 
 ```
 API (endpoints or controllers)      → depends on Application
@@ -11,7 +22,7 @@ Domain (entities, value objects)    → depends on nothing
 
 What goes in each layer is in `ddd-patterns` ("The layers").
 
-## Dependency rules (enforced by NetArchTest, `testing-architecture`)
+## Dependency rules (a four-layer service; enforced by NetArchTest, `testing-architecture`)
 - Domain does not reference Application, Infrastructure or API.
 - Application does not reference Infrastructure or API.
 - Infrastructure does not reference API.
