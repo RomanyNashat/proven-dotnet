@@ -79,8 +79,8 @@ skills/efcore-patterns/SKILL.md	Raising a limit later is a cheap
 skills/efcore-patterns/SKILL.md	A random v4 GUID key fragments a clustered index
 skills/efcore-patterns/SKILL.md	UseHiLo()
 skills/efcore-patterns/SKILL.md	poolSize: 128
-skills/efcore-patterns/SKILL.md	AsSplitQuery()
-skills/efcore-patterns/SKILL.md	EF.CompileAsyncQuery
+skills/efcore-patterns/references/transactions-concurrency-reads.md	AsSplitQuery()
+skills/efcore-patterns/references/transactions-concurrency-reads.md	EF.CompileAsyncQuery
 skills/efcore-patterns/SKILL.md	ExecuteUpdateAsync
 rules/architecture.md	Domain does not reference Application, Infrastructure or API
 rules/architecture.md	Application does not reference Infrastructure or API

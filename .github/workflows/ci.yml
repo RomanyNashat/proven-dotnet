@@ -119,6 +119,11 @@ jobs:
         run: python tools/check-content.py
       - name: Skill samples match their tested files
         run: python tools/ci/check-skill-samples.py
+      # After a compact Claude Code attaches a skill again cut at 20,000 characters.
+      - name: Every skill fits what a compact keeps
+        run: |
+          python tools/ci/check-skill-size.py
+          python -m unittest discover tests/skillsize -v
       - name: Skill scripts
         run: python -m unittest discover tests/coverage -v
       - name: Eval gate (its own tests)
