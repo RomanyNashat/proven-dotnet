@@ -219,6 +219,14 @@ their own orders. On a slim image (no ICU, no tzdata), the API creates, reads an
 - The test class takes the factory through `IClassFixture<T>` and resets in `InitializeAsync`
   (`IAsyncLifetime`). For a large suite, one factory for many classes through a collection fixture.
 
+**Prove a change the way a client sees it.** The write goes through the API and the result is read back
+through the endpoint that returns it, as the owner's read does in the test above: a 201 or a 200 on the
+write proves nothing if the read still shows the old value. When the effect lands in another service, read
+it from that service's API. Read the database only for state no endpoint shows (an audit row, a
+soft-deleted record), with a comment saying why, and never add an endpoint just for a test. An effect that
+arrives later (a consumer, an outbox relay) is polled through the API until a deadline, never waited on
+with `Task.Delay`.
+
 ## 4. Test data
 
 - **Create data the way the app does**: through the API, or through the domain and the `DbContext`.
@@ -265,5 +273,6 @@ client; databases and brokers are never faked (`rules/testing.md`).
 - `RemoveAll<DbContextOptions<T>>()` followed by `AddDbContext` (two providers on EF 9+).
 - EF InMemory or SQLite standing in for the real engine.
 - An endpoint that takes an id with no other-user test.
+- A change proven by reading the database when an endpoint shows the result, or by a 200 alone.
 - Test data with hand-set ids; raw SQL inserts written for the other engine.
 - `latest` image tags; a container started per test; `Task.Delay` waiting for a container.

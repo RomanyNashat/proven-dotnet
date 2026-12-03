@@ -33,8 +33,11 @@ written from memory:
   the domain.
 
 ## Test Categories
-- **API Tests**: Full HTTP request → response via WebApplicationFactory
-- **Database Tests**: Repository/DbContext operations against Testcontainer
+- **API Tests**: Full HTTP request → response via WebApplicationFactory, and the result read back through
+  the endpoint that returns it (`rules/testing.md`): a 200 on the write proves nothing if the read still
+  shows the old value
+- **State no endpoint shows** (an audit row, a soft-deleted record): read from the database, with a comment
+  saying why the API can't show it
 - **Messaging Tests**: Kafka producer → consumer with Testcontainer Kafka
 - **Cache Tests**: Redis operations with Testcontainer Redis
 - **Cross-Service Tests**: gRPC client → server with test host
@@ -42,7 +45,8 @@ written from memory:
 ## Process
 1. **Identify**: What critical paths need integration testing.
 2. **Setup**: Configure Testcontainers and WebApplicationFactory.
-3. **Write**: Tests that exercise the full stack — API → service → database.
+3. **Write**: Tests that exercise the full stack: the write through the API, then the read back through
+   the API. An effect that arrives later (a consumer) is polled through the API to a deadline, never a sleep.
 4. **Run**: `dotnet test --filter "Category=Integration"` — all must pass.
 5. **Verify**: Check no flaky tests — run 3 times to confirm stability.
 

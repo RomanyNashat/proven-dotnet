@@ -38,6 +38,9 @@ by the person it grades proves less.
 - **Every test fails first, for the right reason:** a missing type or member counts, as does a wrong value.
   A test that passes before the code exists is testing nothing; rewrite it.
 - **A criterion that can't be tested as written** becomes a question in your report, never a guess.
+- **Every story with behaviour gets at least one end-to-end journey** (`testing-integration` §3): the
+  write through the API and the result read back through the endpoint that returns it, as a client would.
+  A unit test with mocks proves logic; it doesn't prove the story.
 
 ## Process (the `test-design` skill, preloaded)
 0. If there is a story and it hasn't been checked, check it first (`story-check`). A NOT READY story goes
