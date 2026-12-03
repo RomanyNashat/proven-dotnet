@@ -14,6 +14,11 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py verdict KEY READY|"NEEDS WORK"|"NOT READY" [--tasks T2,T3] --evidence "..."
     ledger.py show KEY [--json]
     ledger.py escalation KEY T1                       the report after three failed attempts
+    ledger.py ruling KEY "what was decided" --why "..." --cost "what it costs if wrong"
+                                                     a call the story or the plan didn't settle
+    ledger.py defer KEY "finding" --severity should|nit|non-blocking [--where file:line] [--task T2]
+                                                     a finding review let through, for later
+    ledger.py mr-notes KEY                            the rulings and what's left, for the MR description
 
 A task closes only on QA's pass. After three failed attempts it is escalated and a fourth is refused.
 """
@@ -173,13 +178,48 @@ def run(args: argparse.Namespace) -> int:
                 print(f"  {t['id']} {t['state']}: {t['title']} ({', '.join(t['criteria'])}), {len(t['attempts'])} attempts")
             for q in data["questions"]:
                 print(f"  {q['id']} {'answered' if q['answer'] else 'open'}: {q['text']}")
+            for r in data.get("rulings", []):
+                print(f"  {r['id']} ruling: {r['text']} (why: {r['why']}; if wrong: {r['cost']})")
+            if data.get("deferred"):
+                print(f"  {len(data['deferred'])} finding(s) left for later: `ledger.py mr-notes {key}`")
         return 0
     elif args.command == "escalation":
         task = find_task(data, args.id)
         print(escalation(data, task))
         return 0
+    elif args.command == "ruling":
+        rulings = data.setdefault("rulings", [])
+        rid = f"R{len(rulings) + 1}"
+        rulings.append({"id": rid, "text": args.text, "why": args.why, "cost": args.cost, "stage": data["stage"],
+                        "at": tick(data)})
+        print(rid)
+    elif args.command == "defer":
+        deferred = data.setdefault("deferred", [])
+        entry = {"text": args.text, "severity": args.severity, "where": args.where, "task": (args.task or "").upper() or None}
+        if not any((d["text"], d["where"]) == (entry["text"], entry["where"]) for d in deferred):
+            deferred.append({**entry, "at": tick(data)})
+    elif args.command == "mr-notes":
+        print(mr_notes(data))
+        return 0
     save(repo, key, data)
     return 0
+
+
+def mr_notes(data: dict) -> str:
+    """What the MR description carries from the ledger: the calls made outside the story, and what was left."""
+    rulings, deferred = data.get("rulings", []), data.get("deferred", [])
+    if not rulings and not deferred:
+        return "Nothing decided outside the story, nothing left for later."
+    out = []
+    if rulings:
+        out += ["## Decided while building", ""]
+        out += [f"- {r['text']}: {r['why']}. If wrong: {r['cost']}" for r in rulings]
+    if deferred:
+        out += ([""] if out else []) + ["## Left for later", ""]
+        for d in deferred:
+            where = ", ".join(x for x in (d.get("where"), d.get("task")) if x)
+            out.append(f"- ({d['severity']}) {d['text']}" + (f" ({where})" if where else ""))
+    return "\n".join(out)
 
 
 def escalation(data: dict, task: dict) -> str:
@@ -208,6 +248,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--evidence", required=True)
     s = sub.add_parser("show"); s.add_argument("key"); s.add_argument("--json", action="store_true")
     s = sub.add_parser("escalation"); s.add_argument("key"); s.add_argument("id")
+    s = sub.add_parser("ruling"); s.add_argument("key"); s.add_argument("text")
+    s.add_argument("--why", required=True); s.add_argument("--cost", required=True, help="what it costs if the call is wrong")
+    s = sub.add_parser("defer"); s.add_argument("key"); s.add_argument("text")
+    s.add_argument("--severity", required=True, choices=("should", "nit", "non-blocking")); s.add_argument("--where")
+    s.add_argument("--task")
+    s = sub.add_parser("mr-notes"); s.add_argument("key")
     return run(p.parse_args(argv))
 
 

@@ -79,7 +79,8 @@ def build(data: dict, done: list[str]) -> dict:
 def review(data: dict, done: list[str]) -> dict:
     missing = [r for r in REVIEWERS if r not in done]
     if missing:
-        return step("run", "the reviewers read the change side by side", missing, parallel=len(missing) > 1)
+        return step("run", "the reviewers read the change side by side, with the rulings in `ledger.py show`", missing,
+                    parallel=len(missing) > 1)
     if "verify-findings" not in done:
         return step("run", "a fresh agent that didn't write the findings checks each one before it's reported",
                     ["verify-findings"])
@@ -92,7 +93,8 @@ def review(data: dict, done: list[str]) -> dict:
     verdict = verdicts[-1]
     if verdict["verdict"] == "READY":
         return step("ask", verdict["evidence"], question="READY: every criterion has a test that can fail and no "
-                    "finding blocks it. Open the MR? (the developer commits and opens it)")
+                    "finding blocks it. Open the MR? (the developer commits and opens it; its description takes "
+                    f"`ledger.py mr-notes {data['key']}`)")
     if verdict["verdict"] == "NEEDS WORK":
         return step("ask", verdict["evidence"], question=f"NEEDS WORK on {', '.join(verdict['tasks']) or 'the code'}: "
                     f"{verdict['evidence']}. Back to build for those tasks?")
