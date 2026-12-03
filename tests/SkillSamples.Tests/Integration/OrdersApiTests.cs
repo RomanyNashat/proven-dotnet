@@ -64,6 +64,56 @@ public abstract class OrdersApiTests<TFactory>(TFactory factory) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task CancelOrder_PendingOrder_TheReadShowsItCancelled()
+    {
+        using var owner = ClientFor(7);
+        using var created = await owner.PostAsJsonAsync("/orders", new CreateOrder(3, 1));
+        var order = await created.Content.ReadFromJsonAsync<OrderDto>();
+
+        using var cancelled = await owner.PostAsync($"/orders/{order!.Id}/cancel", null);
+
+        // The 204 says the request was accepted; the read is what says the order changed (rules/testing.md).
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal("Cancelled", (await owner.GetFromJsonAsync<OrderDto>($"/orders/{order.Id}"))!.Status);
+    }
+
+    [Fact]
+    public async Task CancelOrder_SomeoneElsesOrder_ReturnsNotFoundAndLeavesItPending()
+    {
+        using var owner = ClientFor(7);
+        using var created = await owner.PostAsJsonAsync("/orders", new CreateOrder(3, 1));
+        var order = await created.Content.ReadFromJsonAsync<OrderDto>();
+
+        using var other = ClientFor(8);
+        using var response = await other.PostAsync($"/orders/{order!.Id}/cancel", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("Pending", (await owner.GetFromJsonAsync<OrderDto>($"/orders/{order.Id}"))!.Status);
+    }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
+    public async Task Story_APatientCancelsTwice_TheSecondIsRefused_AndTheirListShowsItCancelledOnce()
+    {
+        // Given: a patient with a pending order
+        using var patient = ClientFor(7);
+        using var created = await patient.PostAsJsonAsync("/orders", new CreateOrder(3, 2));
+        var order = await created.Content.ReadFromJsonAsync<OrderDto>();
+
+        // When: they cancel it, and tap cancel again on a screen that hadn't refreshed
+        using var first = await patient.PostAsync($"/orders/{order!.Id}/cancel", null);
+        using var second = await patient.PostAsync($"/orders/{order.Id}/cancel", null);
+
+        // Then: the first is accepted, the second is a conflict, and what the patient reads back,
+        // the order and their list, shows the order cancelled, once
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("Cancelled", (await patient.GetFromJsonAsync<OrderDto>($"/orders/{order.Id}"))!.Status);
+        var list = await patient.GetFromJsonAsync<List<OrderDto>>("/orders");
+        Assert.Equal("Cancelled", Assert.Single(list!).Status);
+    }
+
+    [Fact]
     public async Task NoUser_ReturnsUnauthorized()
     {
         using var anonymous = factory.CreateClient();
@@ -155,5 +205,22 @@ public sealed class PostgresOrdersApiProductionTests(PostgresOrdersApi api) : IC
         Assert.Equal(order, await client.GetFromJsonAsync<OrderDto>($"/orders/{order!.Id}"));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Contains(nameof(CreateOrder.Quantity), problem!.Errors.Keys);
+    }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Production)]
+    public async Task Production_NoIcuNoTzdata_ACancelIsReadBackCancelled()
+    {
+        ProductionConditions.Require();
+        await api.ResetDatabaseAsync();
+        using var client = api.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "7");
+        using var created = await client.PostAsJsonAsync("/orders", new CreateOrder(3, 2));
+        var order = await created.Content.ReadFromJsonAsync<OrderDto>();
+
+        using var cancelled = await client.PostAsync($"/orders/{order!.Id}/cancel", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal("Cancelled", (await client.GetFromJsonAsync<OrderDto>($"/orders/{order.Id}"))!.Status);
     }
 }

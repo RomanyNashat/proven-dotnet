@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.80 — the samples read the change back
+- **The orders API sample cancels an order, and its tests read the change back** through `GET`: a cancel is
+  204 and the order reads `Cancelled`; someone else's cancel is 404 and the order reads `Pending`. As a
+  story, a second cancel from a stale screen is 409 and the order and the list read cancelled once; on a
+  slim image a cancel is read back on PostgreSQL. Shown in `testing-integration` §3.
+- **`testing-tdd` says where its handler lives:** the mocked `BookSlotHandler` is a four-layer service's,
+  behind ports; in a one-project service the handler uses the `DbContext` and no ports are added to mock it.
+
 ## 0.3.79 — XML docs and result types in proportion
 - **XML doc comments** go on endpoints (they become the OpenAPI text), packages and shared libraries;
   inside a service, only where the name can't say it (`coding-style.md`, `code-reviewer`'s checklist).
