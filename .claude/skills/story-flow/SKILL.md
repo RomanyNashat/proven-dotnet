@@ -69,9 +69,10 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
   are told which changed files no `--touches` line covers (tests aside): each needs a ruling or is a finding.
 - **The risk follows the code, up only.** In build and review, `next_step.py` reads the files the branch
   touches (`risk_floor.py`): a normal story whose code reaches a payment, refund, consent, guardian, auth,
-  token, secret or migration path, a `.sql` file, or a path in the repo's `.claude/high-risk-paths.txt`, is
-  told to record `ledger.py risk KEY high --why "touches ..."` first, and `adversary` writes the abuse cases
-  before the next task. Test files don't count. The ledger refuses to lower a risk once it is high.
+  token, secret or migration path, a `.sql` file, or a path in the repo's `.claude/high-risk-paths.txt` or
+  the harness's own `high-risk-paths.txt` (where a team layer ships its domain's words), is told to record
+  `ledger.py risk KEY high --why "touches ..."` first, and `adversary` writes the abuse cases before the
+  next task. Test files don't count. The ledger refuses to lower a risk once it is high.
 - **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
   answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
   one full of the prepare stage.
