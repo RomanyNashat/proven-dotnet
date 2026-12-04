@@ -110,6 +110,8 @@ class Edges(unittest.TestCase):
             "start without --title": ["start", "PROJ-2"],
             "note without --proof": ["note", "PROJ-1", "--approach", "a", "--touches", "b", "--risks", "c", "--wont", "d"],
             "style without --why": ["style", "PROJ-1", "normal"],
+            "risk without --why": ["risk", "PROJ-1", "high"],
+            "api without --why": ["api", "PROJ-1", "none"],
             "verdict without --evidence": ["verdict", "PROJ-1", "READY"],
             "ruling without --why": ["ruling", "PROJ-1", "keep the slot", "--cost", "a double booking"],
             "ruling without --cost": ["ruling", "PROJ-1", "keep the slot", "--why", "the story is silent"],
