@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.86 — the contract gate, tested in a .NET test project
+- **`AgreedContract.Matches`** (`tests/SkillSamples.Tests/Contracts`): the service's own test exports the
+  built OpenAPI document on every run and compares it with the agreed file, leaving out the title, version
+  and servers. The visits sample's contract was accepted with `contract_check.py accept`.
+- Tested: the built API is the agreed one, and still is when only the title, version and servers change; as
+  a story, a field made required after the contract was sent stops the build; on a slim image the built
+  API is still the agreed one. The samples workflow runs `contract_check.py diff` on the exported file, as a
+  service's pipeline would. Shown in `api-contract-evolution`.
+
 ## 0.3.85 — contract first
 - **A story records whether it adds or changes an endpoint** (`ledger.py api KEY changes|none --why`), asked
   right after the story check. When it does, the `contract` step comes before any test: the final contract

@@ -101,6 +101,14 @@ jobs:
           RABBITMQ_URL: amqp://samples:samples@localhost:5672/
           PG_URL: Host=localhost;Username=postgres;Password=postgres;Database=postgres
           MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Samples-2026!;Encrypt=True;TrustServerCertificate=True
+      # Contract first, as a service's pipeline runs it: the samples exported the built API; it must be the
+      # contract the other teams were sent (api-contract-evolution).
+      - name: The built API is the agreed contract
+        if: matrix.group == 'other'   # the Contracts samples run in this job
+        run: >-
+          python3 .claude/skills/api-contract-evolution/scripts/contract_check.py diff
+          tests/SkillSamples.Tests/Contracts/visits.contract.json
+          tests/SkillSamples.Tests/bin/Release/net10.0/artifacts/openapi.built.json
       # An image with tzdata added but no ICU (the common Alpine half-fix): time zones work, cultures don't.
       - name: Run this job's no-ICU tests (tzdata present)
         if: matrix.group == 'sql'   # they live in Localization
