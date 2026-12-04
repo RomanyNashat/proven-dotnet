@@ -125,6 +125,12 @@ class InstalledList(unittest.TestCase):
         (self.home / ".claude" / "high-risk-paths.txt").write_text("# patient readings\nvitals/\n", encoding="utf-8")
         self.assertEqual(("high", ["src/Vitals/Reading.cs"]), (self.floor()["risk"], self.floor()["files"]))
 
+    def test_a_layers_list_in_its_own_folder_raises_it_too(self):
+        layer = self.home / ".claude" / "proven-team"
+        layer.mkdir()
+        (layer / "high-risk-paths.txt").write_text("Vitals/\n", encoding="utf-8")
+        self.assertEqual("high", self.floor()["risk"])
+
     def test_without_the_list_the_same_path_is_normal(self):
         self.assertEqual("normal", self.floor()["risk"])
 

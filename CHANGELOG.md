@@ -5,9 +5,10 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
 
 ## 0.3.90 — a team's high-risk paths, shipped with the harness
 - **`risk_floor.py`** also reads `high-risk-paths.txt` in the folder that holds the harness's skills
-  (`~/.claude` when installed), beside the repo's own `.claude/high-risk-paths.txt`. A team layer ships the
-  words of its domain there once, instead of each service listing them.
-- Tested from an installed layout: the list raises a path in any repo; without it the same path stays normal.
+  (`~/.claude` when installed) and in each layer's own folder (`~/.claude/<layer id>/`, where a layer's
+  `files/` land), beside the repo's own `.claude/high-risk-paths.txt`. A team layer ships the words of its
+  domain once, instead of each service listing them.
+- Tested from an installed layout: either list raises a path in any repo; without one the same path stays normal.
 
 ## 0.3.89 — a five-line tech note before the build
 - **`ledger.py note KEY --approach --touches --risks --wont --proof`:** the way a story will be built, what
