@@ -37,6 +37,19 @@ API_QUESTION = ("Does this story add or change an endpoint another team calls (w
                 "Record it: `ledger.py api {key} changes --why \"...\"` or `ledger.py api {key} none --why \"...\"`.")
 
 
+STYLE = {
+    "minimal": "the least structure that passes, in the repo's shape; the refactor step only removes duplication; "
+               "no interface with one implementation, new layer, pattern or general helper unless scope.md gives "
+               "the reason (`scope_check.py check ... --style minimal`)",
+    "normal": "the refactor step shapes the code to the repo's patterns (`scope_check.py check ... --style normal`)",
+}
+
+
+def style_of(data: dict) -> str:
+    """A ledger from before build styles: high risk builds normal, anything else minimal."""
+    return (data.get("style") or {}).get("style") or ("normal" if data["risk"] == "high" else "minimal")
+
+
 def step(action: str, why: str, agents: list[str] | None = None, task: str | None = None,
          question: str | None = None, parallel: bool = False) -> dict:
     return {"action": action, "agents": agents or [], "parallel": parallel, "task": task, "question": question,
@@ -85,7 +98,9 @@ def build(data: dict, done: list[str]) -> dict:
                         "fail before it closes", ["qa-engineer"], task=task["id"])
         last = since_reopened(task, "attempts")
         hint = f"; the last attempt: {last[-1]['evidence']}" if last else ""
-        return step("run", f"{task['id']}: {task['title']} ({criteria}){hint}", ["tdd-guide"], task=task["id"])
+        style = style_of(data)
+        return {**step("run", f"{task['id']}: {task['title']} ({criteria}){hint}; build style {style}: "
+                       f"{STYLE[style]}", ["tdd-guide"], task=task["id"]), "style": style}
     return step("ask", "every task passed QA", question="Every task is done and passed QA. Review it?")
 
 

@@ -44,8 +44,8 @@ class Story(unittest.TestCase):
             self.ledger("step", "PROJ-123", "adversary")
         self.ledger("stage", "PROJ-123", "build", "--decision", "questions answered, build it")
 
-    def planned(self, count=4):
-        self.prepared()
+    def planned(self, count=4, risk="normal"):
+        self.prepared(risk)
         for n in range(1, count + 1):
             self.ledger("task", "PROJ-123", "add", f"T{n}", f"task {n}", "--criteria", f"AC{n}")
 
@@ -141,6 +141,28 @@ class Story(unittest.TestCase):
     def test_the_api_answer_needs_its_reason(self):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
         refused = self.ledger("api", "PROJ-123", "none", ok=False)
+        self.assertIn("--why", refused.stderr)
+
+    def test_story_a_change_to_whats_there_is_built_minimal_and_tdd_guide_is_told(self):
+        # Given a normal-risk story, built as a change to what's there
+        self.planned(1)
+        # When tdd-guide is sent to build T1
+        build = self.next()
+        # Then it is told the build style, and how the scope check holds it
+        self.assertEqual(["tdd-guide"], build["agents"])
+        self.assertEqual("minimal", build["style"])
+        self.assertIn("--style minimal", build["why"])
+        self.assertIn("style minimal", self.ledger("show", "PROJ-123").stdout)
+
+    def test_a_high_risk_story_is_built_normal_by_default(self):
+        self.planned(1, risk="high")
+        self.assertEqual("normal", self.next()["style"])
+
+    def test_the_developer_changes_the_style_with_a_reason(self):
+        self.planned(1)
+        self.ledger("style", "PROJ-123", "normal", "--why", "a new feature area: refunds")
+        self.assertEqual("normal", self.next()["style"])
+        refused = self.ledger("style", "PROJ-123", "minimal", ok=False)
         self.assertIn("--why", refused.stderr)
 
     def test_story_the_task_list_is_the_ledgers_view_from_the_first_step(self):

@@ -8,6 +8,7 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py step KEY <agent or check>              one done in this stage (story-check, qa-engineer, ...)
     ledger.py question KEY add "..." | answer Q1 --answer "..."
     ledger.py api KEY changes|none --why "..."       does the story add or change an endpoint?
+    ledger.py style KEY minimal|normal --why "..."   the build style (minimal by default, normal for high risk)
     ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
     ledger.py task KEY add T1 "title" --criteria AC1,AC2
     ledger.py task KEY attempt T1 --result pass|fail --evidence "..."
@@ -111,7 +112,9 @@ def run(args: argparse.Namespace) -> int:
         path = ledger_path(repo, key)
         if path.exists():
             sys.exit(f"ledger: {key} is already started; `ledger.py show {key}`")
-        save(repo, key, {"key": key, "title": args.title, "risk": args.risk, "stage": "prepare", "steps": {},
+        style = {"style": "normal", "why": "the default for a high-risk story"} if args.risk == "high" else \
+            {"style": "minimal", "why": "the default: a change to what's there"}
+        save(repo, key, {"key": key, "title": args.title, "risk": args.risk, "style": style, "stage": "prepare", "steps": {},
                          "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})
         exclude_from_git(repo)
         print(f"{key} started in prepare: {path}")
@@ -132,6 +135,9 @@ def run(args: argparse.Namespace) -> int:
             if not q or not args.answer:
                 sys.exit("ledger: `question KEY answer Q1 --answer \"...\"`")
             q["answer"] = args.answer
+    elif args.command == "style":
+        data["style"] = {"style": args.style, "why": args.why}
+        tick(data)
     elif args.command == "api":
         data["api"] = {"changes": args.answer == "changes", "why": args.why}
         tick(data)
@@ -177,7 +183,8 @@ def run(args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps(view, ensure_ascii=False, indent=1))
         else:
-            print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']}")
+            style = (data.get("style") or {}).get("style", "normal")
+            print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']} | style {style}")
             for t in view["tasks"]:
                 print(f"  {t['id']} {t['state']}: {t['title']} ({', '.join(t['criteria'])}), {len(t['attempts'])} attempts")
             for q in data["questions"]:
@@ -244,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("step"); s.add_argument("key"); s.add_argument("name")
     s = sub.add_parser("question"); s.add_argument("key"); s.add_argument("action", choices=("add", "answer"))
     s.add_argument("text"); s.add_argument("--answer")
+    s = sub.add_parser("style"); s.add_argument("key"); s.add_argument("style", choices=("minimal", "normal"))
+    s.add_argument("--why", required=True)
     s = sub.add_parser("api"); s.add_argument("key"); s.add_argument("answer", choices=("changes", "none"))
     s.add_argument("--why", required=True)
     s = sub.add_parser("stage"); s.add_argument("key"); s.add_argument("to", choices=STAGES); s.add_argument("--decision")

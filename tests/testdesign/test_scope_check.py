@@ -71,6 +71,40 @@ class ScopeCheck(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertIn("AC9", done.stdout)
 
+    def add_store(self):
+        (self.repo / "src" / "Clinic" / "SlotStore.cs").write_text(
+            "namespace Clinic;\n\npublic interface ISlotStore\n{\n    bool Free(int id);\n}\n\n"
+            "public class SlotStore : ISlotStore\n{\n    public bool Free(int id) => id > 0;\n}\n", encoding="utf-8")
+        git(self.repo, "add", ".")
+
+    def check_minimal(self):
+        return run(SCOPE, "check", self.repo / "scope.md", "--story", self.repo / "story.md", "--since", "main",
+                   "--repo", self.repo, "--style", "minimal")
+
+    def test_story_a_minimal_build_adds_an_interface_with_one_implementation_and_is_asked_why(self):
+        # Given a minimal build that added ISlotStore, implemented only by SlotStore
+        self.add_store()
+        self.scope("- src/Clinic/SlotStore.cs Free: AC1\n- src/Clinic/SlotStore.cs SlotStore: AC1\n"
+                   "- src/Clinic/SlotStore.cs ISlotStore: AC1\n")
+        # When the scope check runs in the minimal style
+        done = self.check_minimal()
+        # Then the interface is named: one implementation needs its reason for being an interface
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("ISlotStore has one implementation (SlotStore)", done.stdout)
+
+    def test_an_interface_with_its_reason_passes(self):
+        self.add_store()
+        self.scope("- src/Clinic/SlotStore.cs Free: AC1\n- src/Clinic/SlotStore.cs SlotStore: AC1\n"
+                   "- src/Clinic/SlotStore.cs ISlotStore: interface: AC1 needs the clinic's calendar as a second store\n")
+        done = self.check_minimal()
+        self.assertEqual(0, done.returncode, done.stdout)
+
+    def test_the_normal_style_lets_a_one_implementation_interface_through(self):
+        self.add_store()
+        self.scope("- src/Clinic/SlotStore.cs Free: AC1\n- src/Clinic/SlotStore.cs SlotStore: AC1\n"
+                   "- src/Clinic/SlotStore.cs ISlotStore: AC1\n")
+        self.assertEqual(0, self.check().returncode, self.check().stdout)
+
     def test_list_gives_the_lines_to_fill_and_leaves_the_tests_out(self):
         self.change("if (prescription <= 0)", "if (prescription < 1)")
         (self.repo / "tests" / "Clinic.Tests" / "DeskTests.cs").write_text("namespace T;\npublic class DeskTests { int x; }\n", encoding="utf-8")

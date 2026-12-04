@@ -15,6 +15,10 @@ edge or abuse case the story doesn't have, or when a member marked `follow-up` i
 follow-up is taken out of this change and reported, not carried along in the MR. On success it prints the
 follow-ups to report in the hand-over. A reason that names no story id is fine without --story (a bug fix
 with no story): `needed by Request` or the bug's own words.
+
+`--style minimal` (the story's build style, from its ledger): the least structure that does the job. An
+interface the branch adds with one implementation needs its reason for being an interface, written
+`- src/Clinic/SlotStore.cs ISlotStore: interface: <why a second implementation or a seam is needed>`.
 """
 from __future__ import annotations
 
@@ -24,12 +28,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from changed_members import changed, is_test_file, members  # noqa: E402
+from changed_members import TYPE, changed, is_test_file, members  # noqa: E402
 
 LINE = re.compile(r"^\s*[-*]\s+(?P<file>\S+)\s+(?P<member>~?\w+)\s*:\s*(?P<reason>.*?)\s*$")
 STORY_ID = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?(?P<id>(?:AC|EC|AB)\d+)\b")
 NAMED_ID = re.compile(r"\b(?:AC|EC|AB)\d+\b")
 FOLLOW_UP = re.compile(r"^follow-up\s*:\s*(?P<what>.*)$", re.IGNORECASE)
+INTERFACE_REASON = re.compile(r"^interface\s*:\s*\S", re.IGNORECASE)
 
 
 def read(path: Path) -> str:
@@ -59,7 +64,29 @@ def story_ids(paths: list[Path]) -> set[str]:
     return {m["id"] for p in paths for line in read(p).split("\n") if (m := STORY_ID.match(line))}
 
 
-def check(scope: Path, story: list[Path], repo: Path, since: str) -> int:
+def new_interfaces(repo: Path, since: str) -> list[tuple[str, str, list[str]]]:
+    """Interfaces declared on lines the branch added, with the types in the repo that implement them."""
+    top, lines = changed(repo, since)
+    found = []
+    for file, numbers in lines.items():
+        if not file.endswith(".cs") or is_test_file(file) or not (top / file).exists():
+            continue
+        text = read(top / file).split("\n")
+        for n in sorted(numbers):
+            if n <= len(text) and (m := TYPE.match(text[n - 1])) and re.search(r"\binterface\b", text[n - 1]):
+                found.append((file, m["name"]))
+    if not found:
+        return []
+    sources = [read(f) for f in top.rglob("*.cs") if not is_test_file(f.relative_to(top).as_posix())
+               and not {"bin", "obj"} & set(f.relative_to(top).parts)]
+    result = []
+    for file, name in found:
+        implements = re.compile(rf"\b(?:class|record|struct)\s+(?P<impl>\w+)[^{{;]*:[^{{;]*\b{name}\b")
+        result.append((file, name, sorted({m["impl"] for src in sources for m in implements.finditer(src)})))
+    return result
+
+
+def check(scope: Path, story: list[Path], repo: Path, since: str, style: str = "normal") -> int:
     changes = changed_members(repo, since)
     rows = scope_lines(scope)
     known = story_ids(story) if story else None
@@ -79,6 +106,12 @@ def check(scope: Path, story: list[Path], repo: Path, since: str) -> int:
                             f"out and list it as a follow-up")
         elif known is not None and not FOLLOW_UP.match(reason) and not NAMED_ID.search(reason):
             problems.append(f"{file} {member}: the reason names no criterion of the story ({reason})")
+    if style == "minimal":
+        for file, name, impls in new_interfaces(repo, since):
+            if len(impls) <= 1 and not INTERFACE_REASON.match(rows.get((file, name), "")):
+                one = f"one implementation ({impls[0]})" if impls else "no implementation"
+                problems.append(f"{file} {name}: a minimal build added {name}, and {name} has {one}. Use the class, "
+                                f"or say why it's an interface: `- {file} {name}: interface: <why>`")
     for p in problems:
         print(f"  {p}")
     if problems:
@@ -101,12 +134,13 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("scope", type=Path)
     c.add_argument("--story", type=Path)
     c.add_argument("--also", type=Path, action="append", default=[])
+    c.add_argument("--style", choices=("normal", "minimal"), default="normal", help="the story's build style (its ledger)")
     a = p.parse_args(argv)
     if a.action == "list":
         for file, member in changed_members(a.repo, a.since):
             print(f"- {file} {member}: ")
         return 0
-    return check(a.scope, [x for x in [a.story, *a.also] if x], a.repo, a.since)
+    return check(a.scope, [x for x in [a.story, *a.also] if x], a.repo, a.since, a.style)
 
 
 if __name__ == "__main__":
