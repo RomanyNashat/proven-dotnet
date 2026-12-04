@@ -10,13 +10,18 @@ on:
     branches: [main]
     paths: ['tests/evals/fix-*/**', 'tests/evals/story-check/**', '.claude/skills/story-check/**', 'tests/evals/business-rules/**', '.claude/skills/business-rules/**', 'tests/evals/tools/**', 'tools/ci/service.sh', '.github/workflows/fix-evals.yml']
 
+permissions:
+  contents: read
+
 jobs:
   grade:
     name: Fix eval (hidden tests)
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start SQL Server
         run: bash tools/ci/service.sh start mssql
       - name: SQL Server 2022
@@ -42,7 +47,7 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-hard results --json scores-fix-hard.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-results
           path: results/
@@ -52,7 +57,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -95,7 +102,7 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-lab-results
           path: |
@@ -107,7 +114,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -150,7 +159,7 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-sync-results
           path: |
@@ -162,7 +171,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/story-check
@@ -178,7 +189,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/business-rules
@@ -194,7 +207,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/fix-qa
@@ -215,7 +230,7 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-qa results --json scores-fix-qa.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-qa-results
           path: |
@@ -227,7 +242,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/fix-abuse
@@ -260,7 +277,7 @@ jobs:
           python3 tests/evals/tools/grade.py tests/evals/fix-abuse-domain results-domain --json scores-fix-abuse-domain.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-abuse-results
           path: |
@@ -274,7 +291,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -300,7 +319,7 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-upgrade results --json scores-fix-upgrade.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-upgrade-results
           path: |
@@ -312,7 +331,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -355,7 +376,7 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-labs-results
           path: |

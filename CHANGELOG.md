@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.92 — the CI's own supply chain
+- **Every action is pinned to a commit SHA**, with its version in a comment (checkout 7.0.1, setup-dotnet
+  6.1.0, setup-python 7.1.0, upload-artifact 7.0.2, cache 6.1.0). A tag can be moved to other code; a
+  SHA can't. Dependabot (`.github/dependabot.yml`) proposes new SHAs weekly, for releases at least seven
+  days old.
+- **zizmor runs in CI** (Content) and passes with no findings: checkout no longer leaves the token in
+  the workspace (`persist-credentials: false`), and the skill-samples and fix-evals workflows read only.
+- **Downloaded tools are checked by SHA-256** before they run: actionlint, oasdiff and k6 against their
+  publishers' checksum files; kubeconform and Bicep against the hash recorded when they were pinned.
+
 ## 0.3.91 — a checkpoint before the auto-compact (opt-in)
 - **`PROVEN_CHECKPOINT_BEFORE_COMPACT=1`** (in settings `env`; `0` by default): the first automatic compact
   of a session is put off (the PreCompact hook exits 2, and Claude Code goes on uncompacted), the turn
