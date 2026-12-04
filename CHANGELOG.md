@@ -3,7 +3,7 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
-## 0.3.99 — the weakest gates' tests can fail
+## 0.3.100 — the weakest gates' tests can fail
 - Tests that kill the surviving mutants of the four weakest gates: risk_floor 46% → 100%, review_verdict
   51% → 100%, contract_check 54% → 100%, compact-checkpoint 63% → 100%. Equivalent mutants are marked
   `# no-mutate:` with the reason (help text, a JSON that parses the same, `sys.path` order).
@@ -11,7 +11,7 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   risk_floor's branch tests passed for the wrong reason; each test file now has its own content.
   `compact-checkpoint.pre` returns whether the compact is put off (a bool), not an exit code nobody read.
 
-## 0.3.98 — mutation testing for our own gates
+## 0.3.99 — mutation testing for our own gates
 - **`tools/ci/mutate.py`:** each gate script (ledger, next_step, risk_floor, review_verdict, tdd-gate,
   compact-checkpoint, scope_check, contract_check, plan_check, story_check) is changed one thing at a time
   (a comparison flipped, `and` for `or`, a `not` dropped, a number off by one, a bool flipped) and its
@@ -20,6 +20,14 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   **Weekly** (mutation.yml, Saturday) every line, as a report in the run's summary.
 - First full run: 514 of 720 mutants killed (71%). The weakest: risk_floor 46%, review_verdict 51%,
   contract_check 54%, compact-checkpoint 63%. Raising them is the next step.
+
+## 0.3.98 — the workflows the GitHub Actions skill teaches pass zizmor
+- **`tests/Workflows`** (the `cicd-github-actions` project skill's samples): every action pinned to a
+  commit SHA with its version, `persist-credentials: false` on checkout, read-only permissions at the top,
+  and the image name passed to `kubectl` through `env:` instead of pasted into the script. zizmor checks
+  them in CI beside our own workflows.
+- Two new tests read them: every `uses:` is a 40-character SHA, and no `run:` script holds `${{`.
+- The skill opens with the four habits and why (1.3.0).
 
 ## 0.3.97 — a hook budget
 - **`tools/ci/check-hook-budget.py`** (CI, on Linux and Windows):

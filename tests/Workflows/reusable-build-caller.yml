@@ -1,9 +1,11 @@
 # .github/workflows/ci.yml (in the service)
 name: Order Service CI
 on: [push, pull_request]
+permissions:
+  contents: read   # the called workflow gets no more than its caller allows
 jobs:
   ci:
-    uses: ./.github/workflows/dotnet-service.yml
+    uses: ./.github/workflows/dotnet-service.yml # zizmor: ignore[self-repository]
     with:
       service-name: order-service
       dockerfile-path: src/OrderService.Api/Dockerfile

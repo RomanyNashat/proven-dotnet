@@ -178,6 +178,7 @@ jobs:
         run: |
           python -m pip install --quiet zizmor==1.33.1
           zizmor --offline --format github .github
+          zizmor --offline --format github tests/Workflows/*.yml
       - name: The layer installs and uninstalls cleanly
         run: |
           sb="$(mktemp -d)/.claude"
