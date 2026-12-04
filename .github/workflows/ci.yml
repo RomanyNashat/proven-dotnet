@@ -74,6 +74,8 @@ jobs:
         run: python -m unittest discover tests/problemanalysis -v
       - name: Tool trials (trial_score.py)
         run: python -m unittest discover tests/tooleval -v
+      - name: An incident while it runs (incident.py)
+        run: python -m unittest discover tests/incident -v
       - name: Meeting notes (meeting_check.py)
         run: python -m unittest discover tests/meetings -v
       - name: Story flow (ledger.py, next_step.py)

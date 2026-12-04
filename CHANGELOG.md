@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.106 — an incident kept while it runs
+- **`production-diagnostics/scripts/incident.py`:** one folder per incident with its state and
+  `events.csv` (time, what, source), the timeline a postmortem reads beside the log exports. `start` sets
+  the severity and the update cadence (1: 30 minutes, 2: 60, 3: 120, 4: none); `note` adds what no log
+  shows; `try` boxes one hypothesis at a time to 15 minutes and `result` closes it with its evidence;
+  `status` says what is open, what has run past its box and whether an update is late; `update` drafts the
+  news for the people waiting (never sent); `close` needs the fix and every hypothesis settled.
+- Times stored in UTC, shown at a fixed offset (no tzdata needed); long digit runs and emails masked
+  before anything is written. `references/incident.md` holds the rules; the skill points at it.
+
 ## 0.3.105 — a tool trial with the bar written first
 - **`tool-evaluation`, a new skill,** for "should we adopt this tool?" (a CLI, an MCP server, a plugin):
   where it runs and what it sends (a tool that installs hooks or edits `~/.claude` is stopped before the
