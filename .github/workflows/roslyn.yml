@@ -4,17 +4,36 @@ name: roslyn
 
 on:
   pull_request:
-    paths: ['tools/proven-roslyn-mcp/**', 'tests/ProvenRoslynMcp.Tests/**', 'tests/Directory.Packages.props', '.github/workflows/roslyn.yml']
   push:
     branches: [main]
-    paths: ['tools/proven-roslyn-mcp/**', 'tests/ProvenRoslynMcp.Tests/**', 'tests/Directory.Packages.props', '.github/workflows/roslyn.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    # Instead of a `paths:` filter, which skips the whole workflow and leaves a required check waiting:
+    # the jobs below skip, and "Roslyn: done" always reports.
+    name: What changed (roslyn)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci/changed.py --event "$EVENT" --base "$BASE" -- 'tools/proven-roslyn-mcp/**' 'tests/ProvenRoslynMcp.Tests/**' 'tests/Directory.Packages.props' '.github/workflows/roslyn.yml' >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Build + pack (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -69,6 +88,8 @@ jobs:
           dotnet nuget remove source unreachable-feed
 
   tests:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Regression tests
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -93,3 +114,21 @@ jobs:
           ANNOTATE_TIMEOUT: '600'
           MSBUILDDISABLENODEREUSE: '1'
           DOTNET_CLI_USE_MSBUILD_SERVER: '0'
+
+  done:
+    # The one check main requires from this workflow: it passes when every job passed or was skipped.
+    name: "Roslyn: done"
+    if: always()
+    needs: [changes, build, tests]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: n["result"] for job, n in json.loads(os.environ["RESULTS"]).items()}
+          print(results)
+          sys.exit(1 if any(r in ("failure", "cancelled") for r in results.values()) else 0)
+          PY

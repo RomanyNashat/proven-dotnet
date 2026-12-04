@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.94 — every workflow can be a required check
+- **No more `paths:` filters** on skill-samples, roslyn, fix-evals and infra-samples. A filter skipped the
+  whole workflow, so main couldn't require it: a required check that never starts waits forever. Each now
+  starts on every PR, a first job (`tools/ci/changed.py`, the same patterns) decides whether its jobs run,
+  and a last job, "<workflow>: done", always runs and fails if any job failed or was cancelled.
+- `changed.py` runs everything on a manual or scheduled run, a new branch, or a base git can't find.
+
 ## 0.3.93 — the samples fail on a known-vulnerable package
 - **`tools/ci/check-sample-audit.py`** (CI, in the mutation-sample job, which always runs): every sample
   project under `tests/` is evaluated by MSBuild, and must have NuGet's audit on with NU1901-NU1904 as

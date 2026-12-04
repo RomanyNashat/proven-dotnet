@@ -4,16 +4,35 @@ name: skill-samples
 
 on:
   pull_request:
-    paths: ['.claude/skills/**', 'project-skills/**', 'tests/SkillSamples.Tests/**', 'tests/SkillSamples.OrdersApi/**', 'tests/Workflows/**', 'tests/Directory.Packages.props', 'tools/ci/service.sh', '.github/workflows/skill-samples.yml']
   push:
     branches: [main]
-    paths: ['.claude/skills/**', 'project-skills/**', 'tests/SkillSamples.Tests/**', 'tests/SkillSamples.OrdersApi/**', 'tests/Workflows/**', 'tests/Directory.Packages.props', 'tools/ci/service.sh', '.github/workflows/skill-samples.yml']
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    # Instead of a `paths:` filter, which skips the whole workflow and leaves a required check waiting:
+    # the jobs below skip, and "Skill samples: done" always reports.
+    name: What changed (skill samples)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci/changed.py --event "$EVENT" --base "$BASE" -- '.claude/skills/**' 'project-skills/**' 'tests/SkillSamples.Tests/**' 'tests/SkillSamples.OrdersApi/**' 'tests/Workflows/**' 'tests/Directory.Packages.props' 'tools/ci/service.sh' '.github/workflows/skill-samples.yml' >> "$GITHUB_OUTPUT"
+
   samples:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     # Two jobs in parallel: the database samples, and everything else. Each starts only the services its
     # tests use. The SQL list below decides the split by namespace; a new namespace runs in "other" by
     # default, so a test that needs a database and isn't listed fails loudly there.
@@ -146,3 +165,21 @@ jobs:
           RABBITMQ_URL: amqp://samples:samples@localhost:5672/
           PG_URL: Host=localhost;Username=postgres;Password=postgres;Database=postgres
           MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Samples-2026!;Encrypt=True;TrustServerCertificate=True
+
+  done:
+    # The one check main requires from this workflow: it passes when every job passed or was skipped.
+    name: "Skill samples: done"
+    if: always()
+    needs: [changes, samples]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: n["result"] for job, n in json.loads(os.environ["RESULTS"]).items()}
+          print(results)
+          sys.exit(1 if any(r in ("failure", "cancelled") for r in results.values()) else 0)
+          PY
