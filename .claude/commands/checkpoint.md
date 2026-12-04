@@ -10,6 +10,12 @@ allowed-tools: Read, Write, Bash, Grep, Glob
 A marker for **"save what we did up to here"** while the session continues. It pairs naturally with
 compaction: checkpoint the state, compact to free context, carry on with room.
 
+**Before an auto-compact (opt-in).** With `PROVEN_CHECKPOINT_BEFORE_COMPACT` set to `1` in your
+settings' `env`, the first automatic compact of a session is put off and the turn finishes; then the turn
+is sent back once to write this checkpoint, and the next compact goes through with the summary told to
+keep the checkpoint's path. It is put off for at most `PROVEN_CHECKPOINT_MARGIN` tokens (20,000), and a
+manual `/compact` never is.
+
 **Closing the session instead?** Use **`/sleep`** — it flushes the journal, flags uncommitted work, and
 writes what `/wake-up` reads.
 

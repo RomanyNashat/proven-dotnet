@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.91 — a checkpoint before the auto-compact (opt-in)
+- **`PROVEN_CHECKPOINT_BEFORE_COMPACT=1`** (in settings `env`; `0` by default): the first automatic compact
+  of a session is put off (the PreCompact hook exits 2, and Claude Code goes on uncompacted), the turn
+  finishes, and the Stop hook sends it back once to write the checkpoint (`/checkpoint`'s steps) with the
+  resume line. The next automatic compact goes through, and its summary is told to keep the checkpoint's
+  path and resume line.
+- It is put off only while the context has grown by less than `PROVEN_CHECKPOINT_MARGIN` tokens (20,000)
+  since, read from the transcript's last response. A manual `/compact` is never put off; an unreadable
+  transcript never blocks one.
+- `stop.py`: a task may now return a message that sends the turn back (exit 2).
+
 ## 0.3.90 — a team's high-risk paths, shipped with the harness
 - **`risk_floor.py`** also reads `high-risk-paths.txt` in the folder that holds the harness's skills
   (`~/.claude` when installed) and in each layer's own folder (`~/.claude/<layer id>/`, where a layer's
