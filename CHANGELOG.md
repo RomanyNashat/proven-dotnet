@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.95 — a nightly run with no PR
+- **ci, skill-samples, infra-samples and roslyn run every night** (01:17-01:53 UTC), and the fix evals every
+  Friday. A fresh runner restores every package with today's advisories, pulls the images by tag and uses
+  the runner as it is now, so a new advisory, a moved image or a runner change shows the next morning
+  instead of on the next PR or the laptop. A scheduled run's jobs all run (`changed.py` runs everything on
+  a schedule); a failure sends GitHub's failure email for scheduled runs.
+
 ## 0.3.94 — every workflow can be a required check
 - **No more `paths:` filters** on skill-samples, roslyn, fix-evals and infra-samples. A filter skipped the
   whole workflow, so main couldn't require it: a required check that never starts waits forever. Each now

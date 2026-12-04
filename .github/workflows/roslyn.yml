@@ -6,6 +6,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Nightly with no PR: a new advisory on a package, a moved image tag or a runner change shows here
+  # first, not on the next PR or the laptop (01:00-02:00 UTC, before the Riyadh day starts).
+  schedule:
+    - cron: '53 1 * * *'
   workflow_dispatch:
 
 permissions:
