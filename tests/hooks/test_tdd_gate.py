@@ -954,3 +954,37 @@ class Edges(unittest.TestCase):
         done = run("done")
         self.assertEqual((2, "write the checkpoint"), (done.returncode, done.stderr.strip()))
         self.assertEqual(0, run("stop").returncode)
+
+    def test_a_full_baseline_run_replaces_the_list_instead_of_adding(self):
+        out = self.s.send("post", {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash",
+                                   "tool_input": {"command": "dotnet test"}, "error": "Exit code 1\n" + OLD_RED})
+        self.assertIn("already red here are in", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_in_a_repo_under_a_folder_named_tests_a_later_edit_still_undoes_a_green_read(self):
+        repo = os.path.join(self.folder, "tests", "visits-service")
+        os.makedirs(repo)
+        s = MainSession(self.folder, cwd=repo)
+        code = os.path.join(repo, "src", "CancelVisit.cs")
+        s.edit(code)
+        path = transcript(self.folder, tool_result(PASSED), tool_use("Edit", file_path=code, old_string="a", new_string="b"))
+        done = s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(2, done.returncode)
+
+    def test_a_green_read_after_a_red_run_ends_the_turn(self):
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        path = transcript(self.folder, tool_result("Build succeeded.\n" + PASSED, as_blocks=True))
+        done = self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_ledger_write_before_a_message_in_blocks_isnt_this_turns(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        write = tool_use("Bash", command="python ledger.py step PROJ-123 story-check")
+        typed = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "what next?"}]}}
+        self.assertEqual(0, self.answer_rows(write, tool_result("ok"), typed).returncode)
+
+    def test_a_tool_call_outside_the_assistants_rows_isnt_this_turns(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        other = {"type": "system", "message": {"content": [{"type": "tool_use", "name": "Bash",
+                                                            "input": {"command": "python ledger.py step PROJ-123 story-check"}}]}}
+        self.assertEqual(0, self.answer_rows({"type": "user", "message": {"role": "user", "content": "go"}}, other).returncode)
