@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""PreCompact hook — saves critical state before compaction wipes history.
+"""PreCompact hook — saves critical state before compaction wipes history, and (opt-in) puts an
+automatic compact off until a checkpoint is written (compact-checkpoint.py).
 Profile: standard, strict."""
 
+import importlib.util
+import json
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))
 from utils import (  # noqa: E402
@@ -22,9 +26,35 @@ def _git(args):
         return ''  # not a git repo, or git unavailable — fine
 
 
+def checkpoint_first(payload):
+    """Exits 2 when the compact waits for a checkpoint; prints the summary's instructions otherwise."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location('compact_checkpoint', os.path.join(here, 'compact-checkpoint.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    code, out, err = mod.pre(payload, time.time())
+    if err:
+        sys.stderr.write(err)
+    if code == 2:
+        sys.exit(2)
+    if out:
+        sys.stdout.write(out)
+
+
 def main():
     if not should_run('pre:compact', ['standard', 'strict']):
         return
+
+    try:
+        payload = json.loads(sys.stdin.read() or '{}')
+    except Exception:
+        payload = {}
+    try:
+        checkpoint_first(payload)
+    except SystemExit:
+        raise
+    except Exception as e:
+        warn('pre-compact', e)
 
     try:
         state_path = get_session_path('state')

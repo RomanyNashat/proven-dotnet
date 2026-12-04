@@ -25,6 +25,7 @@ TASKS = [
     ('evaluate-session', []),
     ('session-end', []),
     ('journal', ['response']),
+    ('compact-checkpoint', ['stop']),   # opt-in; may send the turn back once (a returned message)
 ]
 
 
@@ -35,6 +36,7 @@ def main():
         payload = ''
 
     real_stdin, real_argv = sys.stdin, sys.argv
+    send_back = []
     for module_name, args in TASKS:
         try:
             spec = importlib.util.spec_from_file_location(
@@ -43,7 +45,9 @@ def main():
             spec.loader.exec_module(mod)
             sys.stdin = io.StringIO(payload)       # each task gets the same payload
             sys.argv = [module_name + '.py'] + args
-            mod.main()
+            message = mod.main()
+            if isinstance(message, str) and message:
+                send_back.append(message)
         except Exception as e:
             try:
                 sys.stderr.write(f'[proven] stop.py: {module_name} failed: {e}\n')
@@ -51,6 +55,9 @@ def main():
                 pass
         finally:
             sys.stdin, sys.argv = real_stdin, real_argv
+    if send_back:
+        sys.stderr.write('\n'.join(send_back) + '\n')
+        sys.exit(2)
 
 
 if __name__ == '__main__':
