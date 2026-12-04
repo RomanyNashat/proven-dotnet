@@ -241,6 +241,8 @@ jobs:
       # The runner image ships SDK 11 beside it; the sample is built with 10, as a service on 10 is.
       - name: Use SDK 10
         run: echo '{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}' > global.json
+      - name: Every sample project fails on a known-vulnerable package (zero-vulns), and a probe proves it
+        run: python3 tools/ci/check-sample-audit.py
       - name: Install Stryker.NET
         run: dotnet tool install dotnet-stryker --version 5.1.0 --tool-path "$RUNNER_TEMP/tools"
       # The strong tests detect every change Stryker makes; the weak ones run every line and still miss the two

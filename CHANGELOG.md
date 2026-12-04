@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.93 — the samples fail on a known-vulnerable package
+- **`tools/ci/check-sample-audit.py`** (CI, in the mutation-sample job, which always runs): every sample
+  project under `tests/` is evaluated by MSBuild, and must have NuGet's audit on with NU1901-NU1904 as
+  errors. Then a probe with a known high-severity package, written to a temporary folder, must fail its
+  restore with NU1903, the proof that the setting works.
+- Seven projects only warned: the five docker samples (`tests/Infra/docker`, now with the same audit lines
+  as the MsBuild sample) and the two test projects of the mutation sample. All restore clean today.
+
 ## 0.3.92 — the CI's own supply chain
 - **Every action is pinned to a commit SHA**, with its version in a comment (checkout 7.0.1, setup-dotnet
   6.1.0, setup-python 7.1.0, upload-artifact 7.0.2, cache 6.1.0). A tag can be moved to other code; a
