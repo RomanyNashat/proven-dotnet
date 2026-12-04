@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.98 — the workflows the GitHub Actions skill teaches pass zizmor
+- **`tests/Workflows`** (the `cicd-github-actions` project skill's samples): every action pinned to a
+  commit SHA with its version, `persist-credentials: false` on checkout, read-only permissions at the top,
+  and the image name passed to `kubectl` through `env:` instead of pasted into the script. zizmor checks
+  them in CI beside our own workflows.
+- Two new tests read them: every `uses:` is a 40-character SHA, and no `run:` script holds `${{`.
+- The skill opens with the four habits and why (1.3.0).
+
 ## 0.3.97 — a hook budget
 - **`tools/ci/check-hook-budget.py`** (CI, on Linux and Windows):
   - every hook on an event that fires each turn or tool call must be listed in `tests/hooks/budget.json`, so
