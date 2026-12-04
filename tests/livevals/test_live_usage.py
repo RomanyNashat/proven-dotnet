@@ -30,7 +30,7 @@ class LiveUsage(unittest.TestCase):
                           "modelUsage": {"claude-opus-5-5": {}}})
         text = live.table(live.rows(self.dir))
         self.assertIn("| 1 | 41 | 7.0 | 1.46 | claude-opus-5-5 | no |", text)
-        self.assertIn("Total: $2.66 for 2 run(s).", text)
+        self.assertIn("Total: $2.66 for 2 run(s)", text)
 
     def test_a_run_that_left_no_usage_is_an_error_not_a_crash(self):
         self.run_with(1, None)

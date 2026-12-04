@@ -9,9 +9,11 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   word), one to three runs side by side, and the hidden tests grade each run against PostgreSQL. The
   summary shows the findings fixed per run and each run's turns, minutes, cost and model
   (`tests/evals/tools/live_usage.py`).
-- Choose the arm: no-rules (about $1.50 a run of fix-labs), rules-only (about $1.70) or with-proven ($9 to
-  $11). Nothing runs without the `ANTHROPIC_API_KEY` secret; the key's spend limit is the ceiling.
-- `run-round.sh` passes `ANTHROPIC_API_KEY` to the run when it is set (unset on the laptop, which uses the
+- It signs in with a subscription token (`claude setup-token`, the `CLAUDE_CODE_OAUTH_TOKEN` secret), so runs
+  use the owner's Claude subscription and its usage limits, one run at a time; an `ANTHROPIC_API_KEY` secret
+  works too. With neither, nothing runs. Choose the arm: no-rules (lightest), rules-only or with-proven
+  (about six times no-rules, by round five's records).
+- `run-round.sh` passes either credential to the run when it is set (neither on the laptop, which uses the
   signed-in account). Claude Code for CI comes from `tools/ci/claude-code/package-lock.json` (2.1.336).
 
 ## 0.3.99 — the weakest gates' tests can fail

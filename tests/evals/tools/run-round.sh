@@ -63,9 +63,11 @@ TOOLS='Read,Edit,Write,Glob,Grep,TodoWrite,Bash(dotnet *),Bash(python3 *),Bash(l
 # they take the session's, as every round before E4 ran.
 SUBAGENT=()
 [ -n "${EVAL_SUBAGENT_EFFORT:-}" ] && SUBAGENT=(CLAUDE_CODE_SUBAGENT_EFFORT="$EVAL_SUBAGENT_EFFORT")
-# An API key, when there is one (CI's live evals); unset, Claude Code uses the signed-in account, as on the laptop.
+# CI's live evals sign in with a subscription token (`claude setup-token`) or an API key; on the laptop neither
+# is set and Claude Code uses the signed-in account.
 KEY=()
-[ -n "${ANTHROPIC_API_KEY:-}" ] && KEY=(ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY")
+[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && KEY+=(CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN")
+[ -n "${ANTHROPIC_API_KEY:-}" ] && KEY+=(ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY")
 
 cd "$RUN/work"
 env -i "${SUBAGENT[@]}" "${KEY[@]}" PATH="$PATH" HOME="$RUN/home" DOTNET_CLI_HOME="$RUN/home" NUGET_PACKAGES="$RUN/home/.nuget/packages" \

@@ -19,13 +19,13 @@ def rows(folder: pathlib.Path) -> list[dict]:
 
 
 def table(found: list[dict]) -> str:
-    lines = ["| Run | Turns | Minutes | Cost (USD) | Model | Ended in an error |", "|---|---|---|---|---|---|"]
+    lines = ["| Run | Turns | Minutes | Cost (USD, Claude Code's estimate) | Model | Ended in an error |", "|---|---|---|---|---|---|"]
     for r in found:
         cost = f"{r['cost']:.2f}" if r["cost"] is not None else "?"
         lines.append(f"| {r['run']} | {r['turns'] if r['turns'] is not None else '?'} | {r['minutes']:.1f} | {cost} | "
                      f"{r['models'] or '?'} | {'yes' if r['error'] else 'no'} |")
     total = sum(r["cost"] or 0 for r in found)
-    lines.append(f"\nTotal: ${total:.2f} for {len(found)} run(s).")
+    lines.append(f"\nTotal: ${total:.2f} for {len(found)} run(s) (an estimate: on a subscription token it is usage, not a bill).")
     return "\n".join(lines)
 
 

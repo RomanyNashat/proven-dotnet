@@ -2,9 +2,11 @@
 # the hidden tests grade each run. It answers whether a change to the harness made the work better or
 # worse, in fixes, tokens and money, without anyone remembering to run it.
 #
-# By hand only while it's a trial (Actions -> live-evals -> Run workflow). It costs real money: a no-rules
-# run of fix-labs was about $1.50, a with-proven run $9 to $11. It does nothing without the
-# ANTHROPIC_API_KEY secret, and the key's own spend limit in the Console is the ceiling.
+# By hand only while it's a trial (Actions -> live-evals -> Run workflow). It signs in with the
+# CLAUDE_CODE_OAUTH_TOKEN secret (`claude setup-token` on the laptop), so runs use the owner's Claude
+# subscription and its usage limits, the same limits the laptop uses: a with-proven run of fix-labs is
+# about $9 to $11 of Claude Code's own estimate, so one at a time. An ANTHROPIC_API_KEY secret (billed per
+# token) works too; with neither, nothing runs.
 name: live-evals
 
 on:
@@ -16,7 +18,7 @@ on:
         options: [fix-labs]
         default: fix-labs
       arm:
-        description: "no-rules (about $1.50 a run), rules-only (about $1.70), with-proven ($9 to $11)"
+        description: "no-rules (lightest), rules-only, with-proven (about six times no-rules)"
         type: choice
         options: [no-rules, rules-only, with-proven]
         default: no-rules
@@ -43,10 +45,12 @@ jobs:
     steps:
       - id: key
         env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
-          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::notice title=live evals::No ANTHROPIC_API_KEY secret: nothing runs."; fi
+          if [ -n "$TOKEN$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=live evals::No CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) secret: nothing runs."; fi
       - id: runs
         env:
           RUNS: ${{ inputs.runs }}
@@ -62,6 +66,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 1  # one at a time: the subscription's usage limit is shared, and round five hit it
       matrix:
         n: ${{ fromJSON(needs.plan.outputs.runs) }}
     steps:
@@ -79,6 +84,7 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: One run, as on the laptop (run-round.sh)
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           FIXTURE: ${{ inputs.fixture }}
           ARM: ${{ inputs.arm }}
