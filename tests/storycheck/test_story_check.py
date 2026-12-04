@@ -192,5 +192,61 @@ class Production(unittest.TestCase):
         self.assertIn("maximum: the story may already answer this: \"AC1: يمكن للمريض إلغاء موعده قبل ساعتين من بدايته.\"", out.stdout)
 
 
+
+class Edges(unittest.TestCase):
+    """Each fails if one boundary in story_check.py moves."""
+
+    setUp, tearDown, run_check, replace = Stories.setUp, Stories.tearDown, Stories.run_check, Stories.replace
+
+    def code_at(self, line, snippet):
+        items = self.replace("permission", verdict="code", where=f"src/Visits/CancelVisit.cs:{line}", snippet=snippet)
+        return self.run_check(items)
+
+    def test_the_cited_line_window_is_two_lines_each_way(self):
+        self.assertEqual(0, self.code_at(6, "visit.PatientId != patientId").returncode, "two lines after the cited one")
+        self.assertIn("doesn't hold", self.code_at(5, "visit.PatientId != patientId").stdout, "three lines after")
+        self.assertIn("doesn't hold", self.code_at(11, "visit.PatientId != patientId").stdout, "three lines before")
+        self.assertEqual(0, self.code_at(2, "namespace Visits").returncode, "the first line, cited from the second")
+        self.assertEqual(0, self.code_at(1, "namespace Visits").returncode, "line 1 itself")
+
+    def test_a_line_past_the_end_names_the_file_and_its_length(self):
+        self.assertIn("src/Visits/CancelVisit.cs has 14 lines, not 99", self.code_at(99, "x").stdout)
+
+    def test_two_questions_are_plural(self):
+        items = self.replace("touches", verdict="n/a", reason="nothing else reads visits")
+        self.assertTrue(self.run_check(items).stdout.startswith("Story check: NOT READY (2 questions)\n"))
+
+    def answers(self, story_text, question):
+        story = self.tmp / "story.md"
+        story.write_text(story_text, encoding="utf-8")
+        items = self.replace("maximum", verdict="gap", question=question)
+        return "the story may already answer this" in self.run_check(items, story=story).stdout
+
+    def test_a_two_word_sentence_can_answer_a_two_word_question(self):
+        self.assertTrue(self.answers("# Refunds\n\nRefunds instant.\n", "Refunds instant?"))
+
+    def test_three_letter_words_count(self):
+        self.assertTrue(self.answers("# Fee\n\nFee: SAR 50, kept.\n", "Is the fee kept?"))
+
+    def test_stop_words_dont_dilute_the_question(self):
+        self.assertTrue(self.answers("# Fee\n\nFee: SAR 50, kept.\n", "Is the fee kept, and what about that?"))
+
+    def json_ready(self, items):
+        report = self.tmp / "report.json"
+        report.write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
+        done = subprocess.run([sys.executable, str(SCRIPT), str(report), "--story", str(FIXTURE / "story.md"),
+                               "--repo", str(FIXTURE), "--json"], capture_output=True, text=True, encoding="utf-8")
+        return json.loads(done.stdout)["ready"]
+
+    def test_json_ready_only_with_no_problem_and_no_open_question(self):
+        settled = [i if i["verdict"] != "gap" else {"item": i["item"], "verdict": "n/a", "reason": "settled"} for i in good_items()]
+        self.assertTrue(self.json_ready(settled))
+        self.assertFalse(self.json_ready(good_items()), "open questions")
+        self.assertFalse(self.json_ready(settled[1:]), "a routine item missing")
+
+    def test_the_story_is_required(self):
+        done = subprocess.run([sys.executable, str(SCRIPT), str(FIXTURE / "story.md")], capture_output=True, text=True)
+        self.assertEqual(2, done.returncode)
+
 if __name__ == "__main__":
     unittest.main()

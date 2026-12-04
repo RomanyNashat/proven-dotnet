@@ -79,14 +79,21 @@ def state_path(event: dict) -> Path:
     key = f"{event.get('session_id', '')}|{event.get('agent_id') or event.get('agent_type') or 'main'}"
     folder = Path(os.environ.get("PROVEN_TDD_GATE_DIR") or Path(tempfile.gettempdir()) / "proven-tdd-gate")
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / (hashlib.sha256(key.encode()).hexdigest()[:24] + ".json")
+    return folder / (hashlib.sha256(key.encode()).hexdigest()[:24] + ".json")  # no-mutate: a name's length
 
 
 def load(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"unlocked": False, "edited": False, "stale": False, "last": None, "stops": 0, "reminded": False}
+        return {
+            "unlocked": False,
+            "edited": False,
+            "stale": False,  # no-mutate: read only once an edit has set it
+            "last": None,
+            "stops": 0,
+            "reminded": False,  # no-mutate: read only once an edit has set it
+        }
 
 
 def save(path: Path, state: dict) -> None:
@@ -148,7 +155,10 @@ def load_review(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"unreviewed": False, "reminded": False}
+        return {
+            "unreviewed": False,
+            "reminded": False,  # no-mutate: read only once an edit has set it
+        }
 
 
 def last_answer(transcript: str) -> str:
@@ -169,7 +179,7 @@ def last_answer(transcript: str) -> str:
             if asked:
                 texts = []
         elif row.get("type") == "assistant" and isinstance(content, list):
-            texts += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+            texts += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]  # no-mutate: other blocks have no text
     return "\n".join(texts)
 
 
@@ -223,7 +233,7 @@ def note_retry(text: str, state: dict, command: str) -> None:
         if GREEN.search(text) or still:
             passed = [name for name in red.get("failing", []) if name not in still]
             state["flaky"] = sorted(set(state.get("flaky", [])) | set(passed))
-    if RED.search(text) and command and not COMPILE_ERROR.search(text):
+    if RED.search(text) and command and not COMPILE_ERROR.search(text):  # no-mutate: a run kept with no names finds no retry
         state["red_run"] = {"command": command, "failing": known_failures.failing_tests(text)}
         state["changed_since_red"] = False
     elif GREEN.search(text):
@@ -260,7 +270,7 @@ def catch_up(event: dict, state: dict) -> None:
         run = json.loads(runs_path(event).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         run = None
-    if run and run.get("at", 0) > state.get("edited_at", 0):
+    if run and run.get("at", 0) > state.get("edited_at", 0):  # no-mutate: both are always set by then
         state["last"], state["stale"], state["failing"] = run["last"], False, run.get("failing", [])
     summary = summary_after_last_edit(event)
     if summary:
@@ -345,7 +355,7 @@ def stories_not_ready(cwd: str) -> list[str]:
     scripts = Path(__file__).resolve().parent.parent / "skills" / "story-flow" / "scripts"
     if not root or not (root / ".claude" / "story").is_dir() or not scripts.is_dir():
         return []
-    sys.path.insert(0, str(scripts))
+    sys.path.insert(0, str(scripts))  # no-mutate: sys.path order
     try:
         import next_step  # noqa: PLC0415  (the skill ships with the hooks; a missing one just skips this)
     except ImportError:
@@ -357,7 +367,7 @@ def stories_not_ready(cwd: str) -> list[str]:
             step = next_step.next_step(root, data["key"])
         except (OSError, ValueError, KeyError, SystemExit):
             continue
-        latest = [v for v in data.get("verdicts", []) if v["at"] > max((d["at"] for d in data.get("decisions", [])), default=0)]
+        latest = [v for v in data.get("verdicts", []) if v["at"] > max((d["at"] for d in data.get("decisions", [])), default=0)]  # no-mutate: a verdict comes after a decision
         if data["stage"] == "done" or (data["stage"] == "review" and latest and latest[-1]["verdict"] == "READY"):
             continue
         what = {"run": f"run {' and '.join(step['agents'])}" + (f" on {step['task']}" if step["task"] else ""),
@@ -396,7 +406,7 @@ def this_turns_tools(transcript: str) -> list[dict]:
             if isinstance(content, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in content or []):
                 calls = []
         elif row.get("type") == "assistant" and isinstance(content, list):
-            calls += [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+            calls += [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]  # no-mutate: other blocks have no name
     return calls
 
 

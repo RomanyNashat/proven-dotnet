@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.107 — every gate's tests can fail
+- Tests that kill the surviving mutants of the other six gates, so each is now at 100%: ledger 76%,
+  next_step 68%, tdd-gate 76%, story_check 68%, scope_check 76%, plan_check 88%. Equivalent mutants are
+  marked `# no-mutate:` with the reason (help text, a JSON that parses the same, a default no path reads).
+- What the new tests pin down: a ledger written from a subfolder lands at the repo root; a key with a slash is
+  refused; an answer to an unknown question says how; review to done reopens nothing; a verdict from
+  before the last decision doesn't count; an agent's run that found no tests doesn't count as green; the
+  known list is written only before the first edit; the story and task-list gates find the repo from a
+  subfolder; a broken checkpoint module never blocks the turn.
+- `tdd-gate.py`'s default states are one key per line, so the keys no path reads are marked alone.
+
 ## 0.3.106 — an incident kept while it runs
 - **`production-diagnostics/scripts/incident.py`:** one folder per incident with its state and
   `events.csv` (time, what, source), the timeline a postmortem reads beside the log exports. `start` sets

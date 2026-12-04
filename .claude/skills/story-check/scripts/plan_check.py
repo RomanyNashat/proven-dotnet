@@ -44,7 +44,7 @@ def tasks(text: str) -> list[tuple[str, str]]:
     found = []
     for i, m in enumerate(starts):
         end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
-        block = re.split(r"^## ", text[m.start():end], maxsplit=1, flags=re.M)[0]
+        block = re.split(r"^## ", text[m.start():end], maxsplit=1, flags=re.M)[0]  # no-mutate: maxsplit=1 or 2: the part before the first heading is the same
         found.append((m.group(1), block))
     return found
 
@@ -156,7 +156,7 @@ def check_api(text: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     ap.add_argument("plan")
     ap.add_argument("--story")
     ap.add_argument("--repo", default=".")

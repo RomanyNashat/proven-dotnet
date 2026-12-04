@@ -118,6 +118,44 @@ class ScopeCheck(unittest.TestCase):
         done = self.check()
         self.assertEqual(0, done.returncode, done.stdout)
 
+    def test_a_reason_that_names_no_criterion_is_refused_when_the_story_is_given(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        self.scope("- src/Clinic/Desk.cs Request: tidy the check\n")
+        done = self.check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("the reason names no criterion of the story (tidy the check)", done.stdout)
+
+    def test_an_interface_with_two_implementations_needs_no_reason(self):
+        self.add_store()
+        (self.repo / "src" / "Clinic" / "CalendarStore.cs").write_text(
+            "namespace Clinic;\n\npublic class CalendarStore : ISlotStore\n{\n    public bool Free(int id) => true;\n}\n", encoding="utf-8")
+        self.scope("- src/Clinic/SlotStore.cs Free: AC1\n- src/Clinic/SlotStore.cs SlotStore: AC1\n"
+                   "- src/Clinic/SlotStore.cs ISlotStore: AC1\n- src/Clinic/CalendarStore.cs CalendarStore: AC1\n"
+                   "- src/Clinic/CalendarStore.cs Free: AC1\n")
+        done = self.check_minimal()
+        self.assertEqual(0, done.returncode, done.stdout)
+
+    def test_a_test_fake_isnt_a_second_implementation(self):
+        self.add_store()
+        (self.repo / "tests" / "Clinic.Tests" / "FakeStore.cs").write_text(
+            "namespace T;\npublic class FakeStore : Clinic.ISlotStore { public bool Free(int id) => true; }\n", encoding="utf-8")
+        self.scope("- src/Clinic/SlotStore.cs Free: AC1\n- src/Clinic/SlotStore.cs SlotStore: AC1\n"
+                   "- src/Clinic/SlotStore.cs ISlotStore: AC1\n")
+        done = self.check_minimal()
+        self.assertIn("ISlotStore has one implementation (SlotStore)", done.stdout)
+
+    def test_an_interface_added_in_a_test_or_a_doc_isnt_asked_about(self):
+        self.change("if (prescription <= 0)", "if (prescription < 1)")
+        (self.repo / "tests" / "Clinic.Tests" / "IClock.cs").write_text("namespace T;\npublic interface IClock { }\n", encoding="utf-8")
+        (self.repo / "notes.md").write_text("public interface INotes\n", encoding="utf-8")
+        git(self.repo, "add", ".")
+        self.scope("- src/Clinic/Desk.cs Request: AC1\n")
+        done = self.check_minimal()
+        self.assertNotIn("IClock", done.stdout)
+        self.assertNotIn("INotes", done.stdout)
+
+    def test_no_action_is_a_usage_error(self):
+        self.assertEqual(2, run(SCOPE).returncode)
 
 if __name__ == "__main__":
     unittest.main()
