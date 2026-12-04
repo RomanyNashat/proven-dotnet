@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.103 — one journey across two services
+- **`testing-integration`, `references/across-services.md`:** when a story's effect lands in another
+  service, both services are hosted in-process with their own PostgreSQL databases, joined only by a Kafka
+  topic. A test writes through the first service's API and polls the second's to a deadline. The sample,
+  `tests/SkillSamples.Tests/CrossService/`, runs in CI on PostgreSQL 17 and Kafka 3.9:
+  - a patient cancels a visit; the visits service's outbox relays it to the topic; the refunds service
+    refunds it once and shows the refund through its own API;
+  - the story: the refunds consumer is down when the visit is cancelled, comes back, and refunds once;
+  - a message published twice is refunded once; another patient sees no refund; a production test.
+- The skill samples' database job starts Kafka too; `e2e-runner` points at the reference.
+
 ## 0.3.102 — who decides, in one place
 - **`core.md`, Who decides:** what Claude settles alone, what it asks first (each next stage of a story, a
   call that costs much if wrong, a commit or a push, anything written outside the repo, a hook in a

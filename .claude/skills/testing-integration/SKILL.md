@@ -248,6 +248,10 @@ soft-deleted record), with a comment saying why, and never add an endpoint just 
 arrives later (a consumer, an outbox relay) is polled through the API until a deadline, never waited on
 with `Task.Delay`.
 
+**Across services.** When the effect lands in another service (a topic between them), host both services
+in-process with their own databases, write through one API and poll the other's: read
+`references/across-services.md` (tested against Kafka and PostgreSQL, with the consumer-down story).
+
 ## 4. Test data
 
 - **Create data the way the app does**: through the API, or through the domain and the `DbContext`.
