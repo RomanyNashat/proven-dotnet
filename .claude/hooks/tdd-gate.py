@@ -431,6 +431,23 @@ def review_gate(event: dict) -> int:
     return 2
 
 
+def checkpoint_first(event: dict) -> int:
+    """The opt-in checkpoint before the auto-compact (compact-checkpoint.py): this is the Stop hook that runs in
+    the foreground, so it is the one that can send the turn back to write it."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("compact_checkpoint", os.path.join(here, "compact-checkpoint.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        message = mod.stop(event)
+    except Exception:  # a missing or broken module never blocks the turn
+        return 0
+    if message:
+        print(message, file=sys.stderr)
+        return 2
+    return 0
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -456,6 +473,8 @@ def main() -> int:
     if mode in ("stop", "done"):
         code = stop(event, state) if mode == "stop" else done(event, state)
         save(path, state)
+        if mode == "done" and code == 0:
+            code = checkpoint_first(event)
         return code
     print(f"TDD gate: unknown mode '{mode}' (pre, post, stop or done)", file=sys.stderr)
     return 2 if mode == "" else 0

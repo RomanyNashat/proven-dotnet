@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.96 — the checkpoint before the auto-compact really blocks
+- **Fix to 0.3.91:** both halves ran in hooks registered `async`, and Claude Code doesn't wait for an async
+  hook's exit code, so the compact was never put off and the turn never sent back; the tests had run the
+  scripts directly. The PreCompact hook now runs in the foreground (a compact is rare, so the wait costs
+  nothing), and the turn is sent back from `tdd-gate.py done`, the Stop hook that already runs in the
+  foreground. `stop.py` stays in the background, as before 0.3.91.
+- Tested from the settings: the two hooks that block are registered without `async`.
+
 ## 0.3.95 — a nightly run with no PR
 - **ci, skill-samples, infra-samples and roslyn run every night** (01:17-01:53 UTC), and the fix evals every
   Friday. A fresh runner restores every package with today's advisories, pulls the images by tag and uses

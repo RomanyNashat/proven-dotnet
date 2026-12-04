@@ -67,8 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{PYTHON} {HOOKS}/pre-compact.py",
-            "async": true
+            "command": "{PYTHON} {HOOKS}/pre-compact.py"
           }
         ]
       }
