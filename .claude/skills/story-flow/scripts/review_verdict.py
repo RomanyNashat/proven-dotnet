@@ -43,14 +43,14 @@ def decide(qa: dict, findings: list[dict], changed_lines: int | None) -> dict:
         verdict = "NEEDS WORK"
     else:
         verdict = "READY"
-        if not findings and (changed_lines or 0) >= BIG_CHANGE:
+        if not findings and (changed_lines or 0) >= BIG_CHANGE:  # no-mutate: 0 or 1 lines are both far below a big change
             notes.append(f"no finding at all on {changed_lines} changed lines: have a fresh agent look again before the MR")
     tasks = sorted({f["task"] for f in code if f.get("task")}) if verdict == "NEEDS WORK" else []
     return {"verdict": verdict, "tasks": tasks, "reasons": reasons, "notes": notes}
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     p.add_argument("--qa", type=Path, required=True)
     p.add_argument("--findings", type=Path, required=True)
     p.add_argument("--changed-lines", type=int)
@@ -74,9 +74,9 @@ def main(argv: list[str] | None = None) -> int:
                 defer = [sys.executable, str(Path(__file__).with_name("ledger.py")), "--repo", a.repo, "defer", a.record,
                          f["text"], "--severity", "nit"] + (["--where", f["at"]] if f.get("at") else []) \
                     + (["--task", f["task"]] if f.get("task") else [])
-                subprocess.run(defer, capture_output=True, text=True, check=True)
+                subprocess.run(defer, capture_output=True, text=True, check=True)  # no-mutate: quiet, and it follows a verdict the same ledger took
     if a.json:
-        print(json.dumps(r, ensure_ascii=False, indent=1))
+        print(json.dumps(r, ensure_ascii=False, indent=1))  # no-mutate: the same JSON once parsed
     else:
         tasks = f" ({', '.join(r['tasks'])})" if r["tasks"] else ""
         print(f"Verdict: {r['verdict']}{tasks}")

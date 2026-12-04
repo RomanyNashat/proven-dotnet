@@ -79,6 +79,28 @@ class CheckpointBeforeCompact(unittest.TestCase):
         self.context(421_000)
         self.assertEqual(0, self.compact().returncode)
 
+    def test_growing_by_exactly_the_margin_lets_it_through(self):
+        self.assertEqual(2, self.compact().returncode)
+        self.context(420_000)
+        self.assertEqual(0, self.compact().returncode)
+
+    def test_the_turn_is_sent_back_once_even_when_the_next_stop_is_a_new_turn(self):
+        self.assertEqual(2, self.compact().returncode)
+        self.assertEqual(2, self.stop().returncode)
+        self.assertEqual(0, self.stop().returncode)
+
+    def test_each_session_is_put_off_on_its_own(self):
+        self.assertEqual(2, self.compact().returncode)
+        other = self.hook("pre-compact.py", {"hook_event_name": "PreCompact", "trigger": "auto", "session_id": "s2"})
+        self.assertEqual(2, other.returncode)
+
+    def test_a_session_id_cant_reach_outside_the_sessions_folder(self):
+        sly = self.hook("pre-compact.py", {"hook_event_name": "PreCompact", "trigger": "auto",
+                                           "session_id": "../../" + "x" * 200})
+        self.assertEqual(2, sly.returncode)
+        folder = self.home / ".claude" / "proven" / "sessions"
+        self.assertEqual([f"compact-{'x' * 80}.json"], [p.name for p in folder.glob("compact-*.json")])
+
     def test_a_manual_compact_is_never_put_off(self):
         self.assertEqual(0, self.compact("manual").returncode)
 
@@ -92,6 +114,23 @@ class CheckpointBeforeCompact(unittest.TestCase):
     def test_production_an_unreadable_transcript_never_blocks_the_compact(self):
         self.transcript.write_text("not json\n", encoding="utf-8")
         self.assertEqual(0, self.compact().returncode)
+
+
+class ContextTokens(unittest.TestCase):
+    def test_the_last_responses_usage_with_missing_parts_counted_as_none(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("compact_checkpoint", HOOKS / "compact-checkpoint.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        folder = Path(tempfile.mkdtemp(prefix="tokens "))
+        self.addCleanup(shutil.rmtree, folder, True)
+        transcript = folder / "t.jsonl"
+        transcript.write_text("\n".join(json.dumps(e) for e in [
+            {"type": "assistant", "message": {"usage": {"input_tokens": 999}}},
+            {"type": "assistant", "message": {"usage": {"input_tokens": 7, "output_tokens": 3}}},
+            {"type": "user", "message": {"usage": {"input_tokens": 50}}},
+        ]) + "\n", encoding="utf-8")
+        self.assertEqual(10, mod.context_tokens(str(transcript)))
 
 
 class RegisteredToBlock(unittest.TestCase):

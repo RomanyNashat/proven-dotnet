@@ -78,5 +78,62 @@ class ContractCheck(unittest.TestCase):
         self.assertEqual(first, agreed.read_bytes())
 
 
+    def test_accepting_into_a_folder_that_isnt_there_yet_makes_it(self):
+        agreed = self.dir / "contracts" / "visits" / "agreed.json"
+        self.assertEqual(0, self.run_script("accept", self.write("built.json", self.v1), agreed).returncode)
+        self.assertTrue(agreed.exists())
+
+    def test_the_agreed_file_keeps_arabic_as_written_with_two_space_indent(self):
+        doc = {**self.v1, "info": {"title": "الزيارات", "version": "1"}}
+        agreed = self.dir / "agreed.json"
+        self.run_script("accept", self.write("built.json", doc), agreed)
+        text = agreed.read_text(encoding="utf-8")
+        self.assertIn("الزيارات", text)
+        self.assertTrue(text.startswith('{\n  "'))
+
+    def test_no_command_is_a_usage_error(self):
+        done = self.run_script()
+        self.assertEqual(2, done.returncode)
+        self.assertIn("required", done.stderr)
+
+
+class Differences(unittest.TestCase):
+    """Where two contracts differ, place by place."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        sys.path.insert(0, str(SCRIPT.parent))
+        spec = importlib.util.spec_from_file_location("contract_check", SCRIPT)
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def test_one_changed_leaf_among_equal_ones_is_one_place(self):
+        a = {"x": {"type": "string", "maxLength": 60}, "y": [1, 2, 3]}
+        b = {"x": {"type": "string", "maxLength": 80}, "y": [1, 2, 3]}
+        self.assertEqual(["x.maxLength: 60 → 80"], self.mod.differences(a, b))
+
+    def test_a_list_of_the_same_length_names_the_item_and_another_length_shows_both(self):
+        self.assertEqual(["e[1]: \"b\" → \"c\""], self.mod.differences({"e": ["a", "b"]}, {"e": ["a", "c"]}))
+        self.assertEqual(['e: ["a"] → ["a", "c"]'], self.mod.differences({"e": ["a"]}, {"e": ["a", "c"]}))
+
+    def test_an_object_that_became_a_string_is_shown_whole(self):
+        self.assertEqual(['s: {"type": "object"} → "text"'], self.mod.differences({"s": {"type": "object"}}, {"s": "text"}))
+
+    def test_keys_on_one_side_only(self):
+        self.assertEqual(["n: only in the agreed contract", "o: only in the built API"],
+                         self.mod.differences({"n": 1}, {"o": 1}))
+
+    def test_a_long_value_is_cut_at_sixty_characters_and_arabic_stays_arabic(self):
+        long = json.dumps("و" * 100, ensure_ascii=False)[:60]
+        self.assertEqual(f'd: {long} → "x"', self.mod.differences({"d": "و" * 100}, {"d": "x"})[0])
+        self.assertEqual(f'd: "x" → {long}', self.mod.differences({"d": "x"}, {"d": "و" * 100})[0])
+
+    def test_at_most_twenty_places(self):
+        a = {f"k{i:02}": i for i in range(25)}
+        b = {f"k{i:02}": i + 1 for i in range(25)}
+        self.assertEqual(20, len(self.mod.differences(a, b)))
+
+
 if __name__ == "__main__":
     unittest.main()
