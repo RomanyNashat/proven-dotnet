@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.99 — the weakest gates' tests can fail
+- Tests that kill the surviving mutants of the four weakest gates: risk_floor 46% → 100%, review_verdict
+  51% → 100%, contract_check 54% → 100%, compact-checkpoint 63% → 100%. Equivalent mutants are marked
+  `# no-mutate:` with the reason (help text, a JSON that parses the same, `sys.path` order).
+- What the new tests found: identical file contents made git read two test files as one renamed file, so
+  risk_floor's branch tests passed for the wrong reason; each test file now has its own content.
+  `compact-checkpoint.pre` returns whether the compact is put off (a bool), not an exit code nobody read.
+
 ## 0.3.98 — mutation testing for our own gates
 - **`tools/ci/mutate.py`:** each gate script (ledger, next_step, risk_floor, review_verdict, tdd-gate,
   compact-checkpoint, scope_check, contract_check, plan_check, story_check) is changed one thing at a time

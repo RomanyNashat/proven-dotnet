@@ -32,10 +32,10 @@ def checkpoint_first(payload):
     spec = importlib.util.spec_from_file_location('compact_checkpoint', os.path.join(here, 'compact-checkpoint.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    code, out, err = mod.pre(payload, time.time())
+    put_off, out, err = mod.pre(payload, time.time())
     if err:
         sys.stderr.write(err)
-    if code == 2:
+    if put_off:
         sys.exit(2)
     if out:
         sys.stdout.write(out)

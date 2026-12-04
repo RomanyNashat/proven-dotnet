@@ -99,6 +99,73 @@ class RiskFloor(unittest.TestCase):
         self.assertEqual("record", self.next()["action"])
 
 
+class FloorItself(unittest.TestCase):
+    """risk_floor.py on its own: which base it compares with, and what counts as changed."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="floor itself "))
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "config", "user.email", "t@example.com")
+        git(self.repo, "config", "user.name", "t")
+        self.commit("src/Visits/VisitList.cs")
+
+    def write(self, path, text=None):
+        # Each file's own content: identical files would be read by git as one file renamed.
+        f = self.repo / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text or f"class {Path(path).stem} {{ }}\n", encoding="utf-8")
+
+    def commit(self, path):
+        self.write(path)
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", path)
+
+    def floor(self, *args):
+        done = subprocess.run([sys.executable, str(SCRIPTS / "risk_floor.py"), "--repo", str(self.repo), *args],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, done.returncode, done.stderr)
+        return done.stdout.strip()
+
+    def test_a_committed_change_on_the_branch_counts_against_main_found_by_itself(self):
+        git(self.repo, "switch", "-q", "-c", "feature/PROJ-1/x")
+        self.commit("src/Payments/RefundService.cs")
+        self.assertEqual({"risk": "high", "files": ["src/Payments/RefundService.cs"], "base": "main"},
+                         json.loads(self.floor("--json")))
+
+    def test_what_main_had_before_the_branch_or_got_after_it_doesnt_count(self):
+        self.commit("src/Payments/Old.cs")
+        git(self.repo, "switch", "-q", "-c", "feature/PROJ-1/x")
+        self.commit("src/Visits/Next.cs")
+        git(self.repo, "switch", "-q", "main")
+        self.commit("src/Payments/Later.cs")
+        git(self.repo, "switch", "-q", "feature/PROJ-1/x")
+        self.assertEqual("normal: nothing on a high-risk path since main", self.floor())
+
+    def test_a_base_given_by_hand_wins_over_the_one_found(self):
+        git(self.repo, "switch", "-q", "-c", "release")
+        self.commit("src/Payments/RefundService.cs")
+        git(self.repo, "switch", "-q", "-c", "feature/PROJ-1/x")
+        self.assertEqual("high: src/Payments/RefundService.cs", self.floor())
+        self.assertEqual("normal: nothing on a high-risk path since release", self.floor("--base", "release"))
+
+    def test_on_main_with_no_other_base_an_edit_not_yet_committed_counts(self):
+        self.write("src/Payments/RefundService.cs")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "refunds")
+        self.write("src/Payments/RefundService.cs", "class X { int y; }\n")
+        self.assertEqual("high: src/Payments/RefundService.cs", self.floor())
+
+    def test_on_main_with_nothing_changed_it_says_since_the_last_commit(self):
+        self.assertEqual("normal: nothing on a high-risk path since the last commit", self.floor())
+
+    def test_a_sql_file_or_a_harness_file(self):
+        git(self.repo, "switch", "-q", "-c", "feature/PROJ-1/x")
+        self.write("db/V12__add_column.SQL")
+        self.write(".claude/skills/payments/SKILL.md")
+        self.assertEqual("high: db/V12__add_column.SQL", self.floor())
+
+
 class InstalledList(unittest.TestCase):
     """The harness's own list, `high-risk-paths.txt` beside its skills (~/.claude when installed), so a team
     layer can ship the words of its domain to every repo."""

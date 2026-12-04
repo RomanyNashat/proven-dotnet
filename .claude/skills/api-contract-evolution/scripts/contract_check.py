@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: any place on the path
 from api_handoff import Doc, build, markdown  # noqa: E402
 
 NOT_CONTRACT = ("info", "servers")
@@ -67,7 +67,7 @@ def write(doc: dict, path: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     sub = p.add_subparsers(dest="command", required=True)
     d = sub.add_parser("diff"); d.add_argument("agreed", type=Path); d.add_argument("built", type=Path)
     a = sub.add_parser("accept"); a.add_argument("built", type=Path); a.add_argument("agreed", type=Path)

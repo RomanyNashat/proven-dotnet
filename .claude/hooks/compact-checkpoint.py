@@ -23,7 +23,7 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))  # no-mutate: any place on the path
 from utils import CLAUDE_HOME, SESSIONS_DIR, read_json, write_json, warn  # noqa: E402
 
 DEFAULT_MARGIN = 20_000
@@ -49,7 +49,7 @@ def context_tokens(transcript_path: str) -> int | None:
     """What the last response's request held: input, cache read, cache written and output tokens."""
     try:
         with open(transcript_path, 'r', encoding='utf-8') as f:
-            lines = f.readlines()[-400:]
+            lines = f.readlines()[-400:]  # no-mutate: how far back to look for the last response
     except OSError:
         return None
     for line in reversed(lines):
@@ -69,26 +69,26 @@ def checkpoint_since(since: float) -> str | None:
     return max(found, key=os.path.getmtime) if found else None
 
 
-def pre(payload: dict, now: float) -> tuple[int, str, str]:
-    """(exit code, stdout, stderr) for a PreCompact hook."""
+def pre(payload: dict, now: float) -> tuple[bool, str, str]:
+    """(whether the compact is put off, stdout, stderr) for a PreCompact hook."""
     if not enabled() or payload.get('trigger') != 'auto':
-        return 0, '', ''
+        return False, '', ''
     path = state_path(payload.get('session_id'))
     state = read_json(path) or {}
     tokens = context_tokens(payload.get('transcript_path') or '')
     if tokens is None:
-        return 0, '', ''
+        return False, '', ''
     if 'putOffAt' not in state:
         write_json(path, {'putOffAt': now, 'tokens': tokens, 'told': False})
-        return 2, '', ('[proven] Auto-compact put off once: the turn finishes, then a checkpoint is written '
-                       '(PROVEN_CHECKPOINT_BEFORE_COMPACT).\n')
+        return True, '', ('[proven] Auto-compact put off once: the turn finishes, then a checkpoint is written '
+                          '(PROVEN_CHECKPOINT_BEFORE_COMPACT).\n')
     checkpoint = checkpoint_since(state['putOffAt'])
     if not checkpoint and tokens - state['tokens'] < margin():
-        return 2, '', '[proven] Auto-compact put off until the checkpoint is written.\n'
+        return True, '', '[proven] Auto-compact put off until the checkpoint is written.\n'
     os.remove(path)
     if not checkpoint:
-        return 0, '', ''
-    return 0, (f'A checkpoint was written just before this compact: {checkpoint}. Keep its full path and its '
+        return False, '', ''
+    return False, (f'A checkpoint was written just before this compact: {checkpoint}. Keep its full path and its '
                'resume line word for word in the summary, and say to read it first after the compact.\n'), ''
 
 

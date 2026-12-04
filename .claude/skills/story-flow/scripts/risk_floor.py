@@ -39,7 +39,7 @@ LIST_NAME = "high-risk-paths.txt"
 
 
 def git(repo: Path, *args: str) -> tuple[int, str]:
-    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")  # no-mutate: encoding= makes it text either way
     return done.returncode, done.stdout
 
 
@@ -69,7 +69,7 @@ def own_list(repo: Path) -> list[str]:
     pieces: list[str] = []
     for path in dict.fromkeys((repo / OWN_LIST, HARNESS / LIST_NAME, *sorted(HARNESS.glob(f"*/{LIST_NAME}")))):
         if path.exists():
-            lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8-sig").splitlines())
+            lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8-sig").splitlines())  # no-mutate: [0] is the same for any maxsplit
             pieces += [line.lower() for line in lines if line]
     return pieces
 
@@ -91,14 +91,14 @@ def floor(repo: Path, base: str | None = None) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     p.add_argument("--repo", default=".")
     p.add_argument("--base", help="the branch the change goes into (default: origin/main, origin/master, main, master)")
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     result = floor(Path(a.repo).resolve(), a.base)
     if a.json:
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps(result, ensure_ascii=False))  # no-mutate: the same JSON once parsed
     elif result["files"]:
         print(f"high: {', '.join(result['files'])}")
     else:

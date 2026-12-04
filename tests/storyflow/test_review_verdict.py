@@ -98,5 +98,58 @@ class ReviewVerdict(unittest.TestCase):
         self.assertIn("- (nit) A comment says what, not why", notes)
 
 
+class Edges(ReviewVerdict):
+    """The edges of the verdict the reviewers' findings and QA's result draw."""
+
+    def repo_with_story(self):
+        repo = self.dir / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run([sys.executable, str(SCRIPTS / "ledger.py"), "--repo", str(repo), "start", "PROJ-123", "--title", "x"],
+                       check=True, capture_output=True)
+        return repo
+
+    def test_a_big_change_starts_at_two_hundred_lines(self):
+        self.assertIn("look again", " ".join(self.verdict(QA_YES, (), "--changed-lines", "200")["notes"]))
+        self.assertEqual([], self.verdict(QA_YES, (), "--changed-lines", "199")["notes"])
+
+    def test_a_finding_on_a_big_change_is_not_a_clean_sweep(self):
+        nit = [{"severity": "nit", "where": "code", "text": "a name"}]
+        self.assertEqual([], self.verdict(QA_YES, nit, "--changed-lines", "500")["notes"])
+
+    def test_a_code_finding_with_no_task_says_code(self):
+        r = self.verdict(findings=[{"severity": "should", "where": "code", "text": "a magic number"}])
+        self.assertEqual(("NEEDS WORK", ["code: a magic number (should)"]), (r["verdict"], r["reasons"]))
+
+    def test_a_ready_verdict_records_what_was_proven(self):
+        repo = self.repo_with_story()
+        self.verdict(QA_YES, (), "--record", "PROJ-123", "--repo", str(repo))
+        ledger = json.loads((repo / ".claude/story/PROJ-123/ledger.json").read_text(encoding="utf-8"))
+        self.assertEqual("criteria proven 3/3, no blocking finding", ledger["verdicts"][-1]["evidence"])
+
+    def test_recording_for_a_story_with_no_ledger_fails_with_the_ledgers_reason(self):
+        (self.dir / "qa.json").write_text(json.dumps(QA_YES), encoding="utf-8")
+        (self.dir / "findings.json").write_text("[]", encoding="utf-8")
+        repo = self.dir / "empty"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        done = subprocess.run([sys.executable, str(SCRIPTS / "review_verdict.py"), "--qa", str(self.dir / "qa.json"),
+                               "--findings", str(self.dir / "findings.json"), "--record", "PROJ-404", "--repo", str(repo)],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertNotEqual(0, done.returncode)
+        self.assertTrue(done.stderr.startswith("ledger: no story PROJ-404 here"), done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_both_inputs_are_required(self):
+        done = subprocess.run([sys.executable, str(SCRIPTS / "review_verdict.py"), "--findings", "f.json"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(2, done.returncode)
+        self.assertIn("--qa", done.stderr)
+        done = subprocess.run([sys.executable, str(SCRIPTS / "review_verdict.py"), "--qa", "q.json"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(2, done.returncode)
+        self.assertIn("--findings", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
