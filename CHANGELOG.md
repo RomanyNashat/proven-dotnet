@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.99 — mutation testing for our own gates
+- **`tools/ci/mutate.py`:** each gate script (ledger, next_step, risk_floor, review_verdict, tdd-gate,
+  compact-checkpoint, scope_check, contract_check, plan_check, story_check) is changed one thing at a time
+  (a comparison flipped, `and` for `or`, a `not` dropped, a number off by one, a bool flipped) and its
+  tests run in a copy of the repo. A change no test notices is a survivor. `# no-mutate: <why>` skips a line.
+- **On a PR** (ci.yml) only the lines the change touched are mutated, and a survivor fails the job.
+  **Weekly** (mutation.yml, Saturday) every line, as a report in the run's summary.
+- First full run: 514 of 720 mutants killed (71%). The weakest: risk_floor 46%, review_verdict 51%,
+  contract_check 54%, compact-checkpoint 63%. Raising them is the next step.
+
 ## 0.3.98 — the workflows the GitHub Actions skill teaches pass zizmor
 - **`tests/Workflows`** (the `cicd-github-actions` project skill's samples): every action pinned to a
   commit SHA with its version, `persist-credentials: false` on checkout, read-only permissions at the top,

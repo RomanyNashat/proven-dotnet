@@ -1,0 +1,32 @@
+# Every gate script mutated, weekly: the score per script and each surviving mutant, as a report (the PR job
+# in ci.yml fails only on the lines a change touches). A survivor is a line our gates' tests don't hold.
+name: mutation
+
+on:
+  schedule:
+    - cron: '37 2 * * 6'   # Saturday, 05:37 Riyadh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Mutation testing, every gate (report)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Mutate every gate script
+        shell: bash
+        run: python tools/ci/mutate.py --all --jobs 4 | tee mutation.txt
+      - name: Scores in the summary
+        if: always()
+        run: |
+          { echo '## Mutation testing, every gate'; echo; grep -v '^::' mutation.txt | sed 's/^/- /'; echo;
+            echo "$(grep -c 'mutant survived' mutation.txt || true) surviving mutants (warnings on the run)"; } >> "$GITHUB_STEP_SUMMARY"
