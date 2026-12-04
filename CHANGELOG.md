@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.100 — live evals in CI, a trial
+- **`live-evals.yml`, by hand only:** Claude itself runs a fix eval on a runner the way `run-round.sh` runs it
+  on the laptop (the harness at this commit installed in a clean home, `claude -p` with the task word for
+  word), one to three runs side by side, and the hidden tests grade each run against PostgreSQL. The
+  summary shows the findings fixed per run and each run's turns, minutes, cost and model
+  (`tests/evals/tools/live_usage.py`).
+- Choose the arm: no-rules (about $1.50 a run of fix-labs), rules-only (about $1.70) or with-proven ($9 to
+  $11). Nothing runs without the `ANTHROPIC_API_KEY` secret; the key's spend limit is the ceiling.
+- `run-round.sh` passes `ANTHROPIC_API_KEY` to the run when it is set (unset on the laptop, which uses the
+  signed-in account). Claude Code for CI comes from `tools/ci/claude-code/package-lock.json` (2.1.336).
+
 ## 0.3.99 — the weakest gates' tests can fail
 - Tests that kill the surviving mutants of the four weakest gates: risk_floor 46% → 100%, review_verdict
   51% → 100%, contract_check 54% → 100%, compact-checkpoint 63% → 100%. Equivalent mutants are marked

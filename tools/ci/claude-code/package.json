@@ -1,0 +1,8 @@
+{
+  "name": "ci-claude-code",
+  "private": true,
+  "description": "Claude Code for the live evals in CI, installed from the lockfile so the package is checked against its hash.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.336"
+  }
+}
