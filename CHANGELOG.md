@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.105 — a tool trial with the bar written first
+- **`tool-evaluation`, a new skill,** for "should we adopt this tool?" (a CLI, an MCP server, a plugin):
+  where it runs and what it sends (a tool that installs hooks or edits `~/.claude` is stopped before the
+  trial), the package checked against the project (name letter for letter, the same repository, a release
+  tag, a week old, the licence), a trial on a real repo against today's way with the questions, the answer
+  key and the bar written before any arm runs, the full cost, and a report with an ADR.
+- **`scripts/trial_score.py`** scores `results.csv` against `bar.txt`: a table per arm and question type,
+  each rule (must win, no worse, a token or time ratio) with PASS or FAIL, and ADOPT or DON'T ADOPT. It
+  refuses an arm that skipped a question, a question with two types, and a bar committed after the results.
+- `problem-analysis` points at it for a tool question; a library or a design stays a weighted trade-off.
+
 ## 0.3.104 — journeys named, quarantined with an end, kept as evidence
 - **`tests/journeys.txt`, one per service:** each end-to-end journey on one line: its name, its test, what
   it writes and where the result is read back (a `GET`, or `db:` with the reason no endpoint shows it).

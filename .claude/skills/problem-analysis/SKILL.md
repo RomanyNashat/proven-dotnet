@@ -12,6 +12,7 @@ Three kinds of problem, three methods, and the research under them. Pick by what
 |---|---|
 | Why did this happen? (an incident, a bug that keeps coming back) | 5 whys, each with its evidence |
 | Which option? (a library, a design, a migration path) | A weighted trade-off, then how close it is |
+| Should the team adopt this tool? (a CLI, an MCP server, a plugin) | A trial against today's way: `tool-evaluation` |
 | Will this plan hold? (before a release, a migration, a cutover) | A pre-mortem |
 | What do we know? (research behind any of these) | Each figure traced to its source, with its weight |
 
