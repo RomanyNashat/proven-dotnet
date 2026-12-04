@@ -23,7 +23,7 @@ python $S/next_step.py PROJ-123                                           # what
 
 | Stage | What runs | Then the developer decides |
 |---|---|---|
-| prepare | `story-check`; its open questions to the developer; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the tests red: build? |
+| prepare | `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
 | build | `planner` splits it into tasks; for each in turn: `tdd-guide`, then `qa-engineer`'s verdict on it | every task passed QA: review? |
 | review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent verifies each finding; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
 
@@ -62,6 +62,11 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
 - **Each story has a build style.** `minimal` by default (a change to what's there: the least structure
   that passes), `normal` for a high-risk story; `ledger.py style KEY normal --why "a new feature area"`
   changes it. `next_step.py` gives it to `tdd-guide`, and the scope check holds a minimal build to it.
+- **A five-line tech note before the tests.** After the API answer (and the contract), the session writes
+  `ledger.py note KEY --approach --touches --risks --wont --proof`: the way it will be built, the folders
+  or files it changes, what could go wrong, what it leaves alone, the journey that shows it works. "Build
+  it?" shows it for the developer to correct; the MR text carries it (`mr-notes`); in review, the reviewers
+  are told which changed files no `--touches` line covers (tests aside): each needs a ruling or is a finding.
 - **The risk follows the code, up only.** In build and review, `next_step.py` reads the files the branch
   touches (`risk_floor.py`): a normal story whose code reaches a payment, refund, consent, guardian, auth,
   token, secret or migration path, a `.sql` file, or a path in the repo's `.claude/high-risk-paths.txt`, is

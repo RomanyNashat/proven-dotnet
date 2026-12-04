@@ -570,6 +570,10 @@ class TaskListGate(unittest.TestCase):
         write = tool_use("Bash", command="python ledger.py api PROJ-123 changes --why 'a cancel endpoint'")
         self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
 
+    def test_the_tech_note_counts_as_a_write(self):
+        write = tool_use("Bash", command="python ledger.py note PROJ-123 --approach a --touches src/ --risks r --wont w --proof p")
+        self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
+
     def test_a_risk_raise_counts_as_a_write(self):
         write = tool_use("Bash", command="python ledger.py risk PROJ-123 high --why 'touches the refunds'")
         self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)

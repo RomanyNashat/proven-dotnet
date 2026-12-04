@@ -7,8 +7,9 @@ It decides nothing the ledger doesn't say, and keeps no state of its own, so a n
 gets the same answer. The main session does what it says, records the result with ledger.py, and asks
 again. Between stages it always asks the developer.
 
-    prepare  story-check, then the open questions to the developer, then qa-engineer (with adversary at
-             the same time when the risk is high), then "build?"
+    prepare  story-check, then the open questions to the developer, the API answer and the contract, the
+             five-line tech note, then qa-engineer (with adversary at the same time when the risk is high),
+             then "build?" with the note for the developer to correct
     build    planner when there are no tasks, then each task in order: tdd-guide, then QA's verdict;
              three failed attempts stop with the escalation report; then "review?"
     review   the three reviewers at the same time, a fresh agent to verify their findings, qa-scan,
@@ -30,14 +31,18 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
-from risk_floor import floor  # noqa: E402
+from risk_floor import TEST_PATH, changed_files, find_base, floor  # noqa: E402
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
 STAGES = ("prepare", "build", "review", "done")
+NOTE_COMMAND = ('ledger.py note {key} --approach "the way it will be built, in a line" --touches "the folders or files '
+                'it changes, comma-separated" --risks "what could go wrong" --wont "what it leaves alone" --proof "the '
+                'journey that shows it works"')
 API_QUESTION = ("Does this story add or change an endpoint another team calls (web, mobile, the integration team)? "
                 "Record it: `ledger.py api {key} changes --why \"...\"` or `ledger.py api {key} none --why \"...\"`.")
 
@@ -95,13 +100,19 @@ def prepare(data: dict, done: list[str]) -> dict:
         return step("run", "the final contract before any test or code: every endpoint as code with no logic, the "
                     "OpenAPI file exported and sent to the teams that call it (`api-contract-evolution`, Contract first)",
                     ["contract"])
+    if not data.get("note"):
+        return step("write", "five lines before any test or code, for the developer to correct at 'build it?' and for "
+                    "review to hold the code to", command=NOTE_COMMAND.format(key=data["key"]))
     wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
     missing = [a for a in wanted if a not in done]
     if missing:
         return step("run", "the failing tests before the code" + (", written against the contract" if api else "")
                     + (", and the abuse cases: the risk is high" if "adversary" in missing else ""),
                     missing, parallel=len(missing) > 1)
-    return step("ask", "prepare is done", question="The questions are answered and the tests are red. Build it? "
+    note = data["note"]
+    return step("ask", "prepare is done", question=f"The tech note: {note['approach']}. Touches: {', '.join(note['touches'])}. "
+                f"Risks: {note['risks']}. Won't: {note['wont']}. Proof: {note['proof']}. "
+                "The questions are answered and the tests are red. Build it? "
                 "(The build can start in a new session with an empty context: the ledger carries the story, and "
                 "`/wake-up` picks it up.)")
 
@@ -128,11 +139,24 @@ def build(data: dict, done: list[str]) -> dict:
     return step("ask", "every task passed QA", question="Every task is done and passed QA. Review it?")
 
 
-def review(data: dict, done: list[str]) -> dict:
+def outside_note(repo: Path, data: dict, base: str | None) -> str:
+    """Where the code left the tech note: changed files no line of its `touches` covers (tests aside)."""
+    if not data.get("note"):
+        return ""
+    pieces = [t.lower() for t in data["note"]["touches"]]
+    changed = [f for f in changed_files(repo, base or find_base(repo))
+               if not f.startswith(".claude/") and not TEST_PATH.search(f)]
+    outside = [f for f in changed if not any(piece in f.lower() or fnmatch(f.lower(), piece) for piece in pieces)]
+    return (f"; outside the tech note: {', '.join(outside)} (each needs a ruling or is a finding)" if outside
+            else "; the change stays inside the tech note")
+
+
+def review(data: dict, done: list[str], repo: Path | None = None, base: str | None = None) -> dict:
     missing = [r for r in REVIEWERS if r not in done]
     if missing:
-        return step("run", "the reviewers read the change side by side, with the rulings in `ledger.py show`", missing,
-                    parallel=len(missing) > 1)
+        drift = outside_note(repo, data, base) if repo else ""
+        return step("run", "the reviewers read the change side by side, with the rulings and the tech note in "
+                    f"`ledger.py show`{drift}", missing, parallel=len(missing) > 1)
     if "verify-findings" not in done:
         return step("run", "a fresh agent that didn't write the findings checks each one before it's reported",
                     ["verify-findings"])
@@ -176,6 +200,8 @@ def current_item(data: dict, now: dict) -> str | None:
         return asked or {"prepare": "go-build", "build": "go-review", "review": "go-mr"}.get(data["stage"])
     if now["action"] == "record":
         return "risk"
+    if now["action"] == "write":
+        return "note"
     return None
 
 
@@ -195,6 +221,8 @@ def todos(data: dict, now: dict) -> list[dict]:
     if api and api["changes"]:
         items.append(("contract", "Contract drawn and sent", "Drawing the contract",
                       past("prepare") or "contract" in steps["prepare"]))
+    items.append(("note", "Tech note (approach, touches, risks, won't, proof)", "Writing the tech note",
+                  past("prepare") or bool(data.get("note"))))
     items += [("tests", f"Failing tests ({' and '.join(wanted)})", "Writing the failing tests",
                past("prepare") or all(a in steps["prepare"] for a in wanted)),
               ("go-build", "Waiting on you: build it?", "Waiting for the go to build", past("prepare")),
@@ -230,7 +258,8 @@ def next_step(repo: Path, key: str, base: str | None = None) -> dict:
         now = step("none", "the story is done")
     else:
         now = (data["stage"] in ("build", "review") and risk_first(repo, data, base)) or \
-            {"prepare": prepare, "build": build, "review": review}[data["stage"]](data, done)
+            (review(data, done, repo, base) if data["stage"] == "review" else
+             {"prepare": prepare, "build": build}[data["stage"]](data, done))
     return {**now, "todos": todos(data, now)}
 
 
@@ -253,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
                 "ask": f"ask the developer: {result['question']}",
                 "escalate": f"stop: {result['task']} needs the developer",
                 "record": f"record it: {result['command']}",
+                "write": f"write it: {result['command']}",
                 "none": "nothing: the story is done"}[result["action"]]
         print(f"Next: {what}\n  why: {result['why']}")
     return 0
