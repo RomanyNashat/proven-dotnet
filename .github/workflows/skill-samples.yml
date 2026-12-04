@@ -123,6 +123,7 @@ jobs:
           echo "filter: ($filter)&Kind!=Production&Kind!=NoIcu"
           bash tools/ci/annotate.sh dotnet test tests/SkillSamples.Tests -c Release --no-build --filter "($filter)&Kind!=Production&Kind!=NoIcu" --logger "console;verbosity=normal"
         env:
+          JOURNEY_EVIDENCE_DIR: ${{ runner.temp }}/journeys
           MONGO_URL: mongodb://localhost:27017/?replicaSet=rs0&directConnection=true
           REDIS_URL: localhost:6379
           KAFKA_BOOTSTRAP: localhost:9092
@@ -130,6 +131,15 @@ jobs:
           RABBITMQ_URL: amqp://samples:samples@localhost:5672/
           PG_URL: Host=localhost;Username=postgres;Password=postgres;Database=postgres
           MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Samples-2026!;Encrypt=True;TrustServerCertificate=True
+      # Each journey's calls, masked, kept whether the run passed or failed (testing-integration, journeys.md).
+      - name: Keep the journeys' evidence
+        if: always() && matrix.group == 'sql'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journeys-evidence
+          path: ${{ runner.temp }}/journeys
+          if-no-files-found: ignore
+          retention-days: 14
       # Contract first, as a service's pipeline runs it: the samples exported the built API; it must be the
       # contract the other teams were sent (api-contract-evolution).
       - name: The built API is the agreed contract

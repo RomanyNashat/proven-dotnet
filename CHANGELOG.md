@@ -3,6 +3,21 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.104 — journeys named, quarantined with an end, kept as evidence
+- **`tests/journeys.txt`, one per service:** each end-to-end journey on one line: its name, its test, what
+  it writes and where the result is read back (a `GET`, or `db:` with the reason no endpoint shows it).
+  `qa-engineer` adds the story's line; `testing-integration/scripts/journeys.py check` fails on a test that
+  was renamed or removed, a name or test listed twice, a result read back through a write.
+- **A flaky journey is quarantined there, not skipped:** with the cause it suspects, its issue and the day.
+  `journeys.py filter` leaves it out of the gate and `--quarantined` runs it in a step that doesn't fail the
+  build. After 14 days `check` fails until the cause is fixed or the journey is taken out.
+- **Each run keeps its evidence:** `JourneyEvidence`, a `DelegatingHandler` on the journey's client, writes
+  one JSON line per call (time, method, URL, headers, bodies, status, milliseconds) with credential headers
+  and secret JSON fields masked and bodies cut at 4 KB. The cross-service sample's two journeys write theirs,
+  and CI keeps the folder as an artifact. Tested: a 500 at night shows the call and no token, masking at any
+  depth, the cut, overlapping calls, and a slim image (UTC, invariant numbers).
+- Playwright only for a web screen the team owns, never for the mobile app (`references/journeys.md`).
+
 ## 0.3.103 — one journey across two services
 - **`testing-integration`, `references/across-services.md`:** when a story's effect lands in another
   service, both services are hosted in-process with their own PostgreSQL databases, joined only by a Kafka

@@ -93,6 +93,7 @@ other service is down when the event leaves, and must catch up, once.
     [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
     public async Task Story_TheRefundsConsumerIsDownWhenAVisitIsCancelled_ItComesBack_AndRefundsOnce()
     {
+        _journey = "refund-after-consumer-outage";
         // Given the refunds service's API is up but its consumer isn't
         var visits = await StartAsync(VisitsService.Build(databases.VisitsDb, CrossServiceFixture.Kafka, _topic));
         var refundsApi = await StartAsync(Refunds(consume: false));
@@ -113,7 +114,7 @@ The read goes through the API to a deadline:
 <!-- sample: tests/SkillSamples.Tests/CrossService/CrossServiceTests.cs -->
 ```csharp
     // A later effect is polled through the API to a deadline, never slept on.
-    private static async Task<List<RefundView>> PollAsync(WebApplication refunds, int visitId, int count)
+    private async Task<List<RefundView>> PollAsync(WebApplication refunds, int visitId, int count)
     {
         var until = DateTimeOffset.UtcNow + Deadline;
         while (true)

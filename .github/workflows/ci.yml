@@ -78,6 +78,10 @@ jobs:
         run: python -m unittest discover tests/storyflow -v
       - name: Contract first (contract_check.py)
         run: python -m unittest discover tests/contract -v
+      - name: Journeys, quarantine and its end (journeys.py)
+        run: |
+          python -m unittest discover tests/journeys -v
+          python .claude/skills/testing-integration/scripts/journeys.py check --file tests/SkillSamples.Tests/CrossService/journeys.txt --tests tests/SkillSamples.Tests
       - name: Patient-data map (data_map.py)
         run: python -m unittest discover tests/datamap -v
       - name: Onboarding read list (onboard_files.py)

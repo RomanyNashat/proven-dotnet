@@ -1,0 +1,133 @@
+# Journeys: named in one file, quarantined with a cause, kept as evidence
+
+Read this when a story adds or changes a journey (`rules/testing.md`: a write through the API, read back
+through the endpoint that shows it), when a journey goes red for a reason outside the change, or when a
+red run has to be read the next morning. It holds for one service (§3) and across services
+(`across-services.md`), in CI and on a shared test environment after a deploy.
+
+## One file per service
+
+`tests/journeys.txt` names each journey on one line: its name, its test, and what it writes and where the
+result is read back. The read side is a `GET` on the endpoint that shows it, or `db: <why no endpoint
+shows it>` (an audit row, a soft delete). `qa-engineer` adds the story's journey here when it writes the
+test; review reads the file to see what the change proves end to end.
+
+<!-- sample: tests/SkillSamples.Tests/CrossService/journeys.txt -->
+```text
+cancel-visit-refund | CrossServiceTests.Story_APatientCancelsAVisit_TheRefundsServiceShowsTheRefund | POST /visits/{id}/cancel (visits) -> GET /visits/{id}/refunds (refunds)
+refund-after-consumer-outage | CrossServiceTests.Story_TheRefundsConsumerIsDownWhenAVisitIsCancelled_ItComesBack_AndRefundsOnce | POST /visits/{id}/cancel (visits), refunds consumer down then up -> GET /visits/{id}/refunds (refunds)
+```
+
+`journeys.py check` (this skill's `scripts/`) fails when a line is malformed, a name or test is listed
+twice, a test was renamed or removed, a result is read back through a write, or a quarantine has run out.
+Run it in CI beside the tests:
+
+```bash
+python .claude/skills/testing-integration/scripts/journeys.py check --file tests/journeys.txt --tests tests
+```
+
+## A flaky journey is quarantined, not skipped
+
+A journey that fails and passes on the same code, for a reason outside the change (a topic still
+rebalancing, a shared environment's data), is quarantined on its own line, never deleted, `[Skip]`ped or
+retried until green:
+
+```text
+cancel-visit-refund | ... | ...  # quarantined: consumer joins before the topic exists, #412, since 2026-12-05
+```
+
+It names the cause it suspects, the issue and the day. While quarantined it leaves the gate and still runs,
+in a step of its own that doesn't fail the build, so the team sees whether it is still flaky:
+
+```bash
+gate=$(python .claude/skills/testing-integration/scripts/journeys.py filter)
+held=$(python .claude/skills/testing-integration/scripts/journeys.py filter --quarantined)
+dotnet test ${gate:+--filter "$gate"}                                 # the gate
+[ -z "$held" ] || dotnet test --filter "$held" || echo "quarantined journeys still red"   # never fails the build
+```
+
+A quarantine ends: after 14 days (`--max-days`) `check` fails until the cause is fixed or the journey is
+taken out with the reviewer's agreement. A plain test that flakes goes in `.claude/flaky-tests.txt` with
+its cause instead (`/known-failures`); a journey has this file, so the two don't overlap.
+
+## Each run keeps its evidence
+
+A journey's calls are kept as it runs, one JSON line per call (time, method, URL, headers, bodies, status,
+milliseconds), so a red run is read afterwards instead of run again. Credential headers and secret JSON
+fields are masked before anything is written, and each body is cut at 4 KB. The handler sits on the
+journey's client: `HttpClient` over the test server's handler in-process, or `AddHttpMessageHandler` on the
+named client when the journey calls a deployed test environment. Never against production, and with test
+accounts only: the file holds what the API answered.
+
+<!-- sample: tests/SkillSamples.Tests/CrossService/JourneyEvidence.cs -->
+```csharp
+public sealed class JourneyEvidence(string file, TimeProvider time, IEnumerable<string>? maskedFields = null) : DelegatingHandler
+{
+    public const int MaxBody = 4096;
+    public const string Masked = "***";
+
+    private static readonly HashSet<string> SecretHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key",
+    };
+
+    private static readonly string[] DefaultFields = ["password", "token", "access_token", "refresh_token", "id_token", "secret", "apiKey"];
+
+    // Calls in one journey can overlap (a poll beside a write): the lock keeps each line whole.
+    private readonly SemaphoreSlim _write = new(1, 1);
+    private readonly HashSet<string> _fields = new(maskedFields ?? DefaultFields, StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var started = time.GetTimestamp();
+        var sentAt = time.GetUtcNow();
+        string? requestBody = null;
+        if (request.Content is not null)
+        {
+            // Buffered first, so the body read here is still there to send.
+            await request.Content.LoadIntoBufferAsync(cancellationToken);
+            requestBody = await request.Content.ReadAsStringAsync(cancellationToken);
+        }
+
+        var response = await base.SendAsync(request, cancellationToken);
+        await response.Content.LoadIntoBufferAsync(cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        var line = new JsonObject
+        {
+            ["at"] = sentAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+            ["method"] = request.Method.Method,
+            ["url"] = request.RequestUri?.PathAndQuery,
+            ["requestHeaders"] = Headers(request.Headers),
+            ["requestBody"] = Body(requestBody),
+            ["status"] = (int)response.StatusCode,
+            ["responseHeaders"] = Headers(response.Headers),
+            ["responseBody"] = Body(responseBody),
+            ["ms"] = Math.Round(time.GetElapsedTime(started).TotalMilliseconds, 1),
+        };
+
+        await _write.WaitAsync(cancellationToken);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+            await File.AppendAllTextAsync(file, line.ToJsonString() + "\n", Encoding.UTF8, cancellationToken);
+        }
+        finally
+        {
+            _write.Release();
+        }
+
+        return response;
+    }
+```
+
+CI keeps the folder (`JOURNEY_EVIDENCE_DIR`) as the run's artifact whether the run passed or failed. The
+cross-service sample's two journeys write theirs, and `JourneyEvidenceTests` holds the handler to its word:
+a 500 at night shows the call and its answer and no token, secret fields are masked at any depth, a large
+body is cut, overlapping calls each keep a whole line, and on a slim image the time is UTC and the numbers
+invariant.
+
+## Browser journeys
+
+Playwright only for a web screen the team owns (a portal, a dashboard) when the story changes that screen;
+never for the mobile app, whose journeys are its API calls. The same file, quarantine and evidence apply.
