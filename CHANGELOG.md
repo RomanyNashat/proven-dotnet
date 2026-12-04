@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.97 — a hook budget
+- **`tools/ci/check-hook-budget.py`** (CI, on Linux and Windows):
+  - every hook on an event that fires each turn or tool call must be listed in `tests/hooks/budget.json`, so
+    a new per-turn launch is a decision written down (each start costs 0.8-3.5 s on a machine with endpoint
+    scanning; fold the work into a hook that runs already);
+  - a hook whose script exits 2 must not be registered `async`, since Claude Code doesn't wait for it. This
+    is the check that would have caught 0.3.91's mistake;
+  - each per-turn hook, given `{}`, may take at most 400 ms more than a bare `python -c pass` to start.
+    Today the slowest is `tdd-gate.py` at about 50 ms.
+
 ## 0.3.96 — the checkpoint before the auto-compact really blocks
 - **Fix to 0.3.91:** both halves ran in hooks registered `async`, and Claude Code doesn't wait for an async
   hook's exit code, so the compact was never put off and the turn never sent back; the tests had run the

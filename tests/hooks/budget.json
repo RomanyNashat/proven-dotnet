@@ -1,0 +1,23 @@
+{
+  "_why": "Every hook command that launches on every turn or tool call, as a decision: each process start costs 0.8-3.5 s on a machine with endpoint scanning. Add one only with a reason in the PR; fold work into stop.py first.",
+  "PostToolUse": [
+    "{PYTHON} {HOOKS}/post-edit-format.py",
+    "{PYTHON} {HOOKS}/tdd-gate.py post"
+  ],
+  "Stop": [
+    "{PYTHON} {HOOKS}/stop.py",
+    "{PYTHON} {HOOKS}/tdd-gate.py done"
+  ],
+  "UserPromptSubmit": [
+    "{PYTHON} {HOOKS}/journal.py prompt"
+  ],
+  "PreToolUse": [
+    "{PYTHON} {HOOKS}/worktree-guard.py"
+  ],
+  "SubagentStop": [
+    "{PYTHON} {HOOKS}/subagent-log.py"
+  ],
+  "PostToolUseFailure": [
+    "{PYTHON} {HOOKS}/tdd-gate.py post"
+  ]
+}
