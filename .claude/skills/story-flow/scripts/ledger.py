@@ -66,7 +66,7 @@ def save(repo: Path, key: str, data: dict) -> None:
     path = ledger_path(repo, key)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name("ledger.json.tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")  # no-mutate: the same JSON once parsed
     os.replace(temp, path)
 
 
@@ -105,7 +105,7 @@ def find_task(data: dict, task_id: str) -> dict:
 
 
 def tick(data: dict) -> int:
-    data["clock"] = data.get("clock", 0) + 1
+    data["clock"] = data.get("clock", 0) + 1  # no-mutate: the clock only orders events: any start and step keep the order
     return data["clock"]
 
 
@@ -119,7 +119,7 @@ def run(args: argparse.Namespace) -> int:
         style = {"style": "normal", "why": "the default for a high-risk story"} if args.risk == "high" else \
             {"style": "minimal", "why": "the default: a change to what's there"}
         save(repo, key, {"key": key, "title": args.title, "risk": args.risk, "style": style, "stage": "prepare", "steps": {},
-                         "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})
+                         "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})  # no-mutate: the clock only orders events: any start keeps the order
         exclude_from_git(repo)
         print(f"{key} started in prepare: {path}")
         return 0
@@ -192,7 +192,7 @@ def run(args: argparse.Namespace) -> int:
                 task["qa"].append({"result": args.result, "evidence": args.evidence, "at": tick(data)})
                 if args.result == "fail":
                     task["attempts"].append({"result": "fail", "evidence": f"QA: {args.evidence}", "at": tick(data),
-                                             "from_qa": True})
+                                             "from_qa": True})  # no-mutate: a marker for people reading the ledger; no code reads it
     elif args.command == "verdict":
         if args.verdict not in VERDICTS:
             sys.exit(f"ledger: the verdict is one of {', '.join(VERDICTS)}")
@@ -201,7 +201,7 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "show":
         view = {**data, "tasks": [{**t, "state": task_state(t)} for t in data["tasks"]]}
         if args.json:
-            print(json.dumps(view, ensure_ascii=False, indent=1))
+            print(json.dumps(view, ensure_ascii=False, indent=1))  # no-mutate: the same JSON once parsed
         else:
             style = (data.get("style") or {}).get("style", "normal")
             print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']} | style {style}")
@@ -271,7 +271,7 @@ def escalation(data: dict, task: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     p.add_argument("--repo", default=".")
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("start"); s.add_argument("key"); s.add_argument("--title", required=True)
