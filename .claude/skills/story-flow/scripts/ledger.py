@@ -9,6 +9,8 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py question KEY add "..." | answer Q1 --answer "..."
     ledger.py api KEY changes|none --why "..."       does the story add or change an endpoint?
     ledger.py style KEY minimal|normal --why "..."   the build style (minimal by default, normal for high risk)
+    ledger.py note KEY --approach "..." --touches "src/Visits/, ..." --risks "..." --wont "..." --proof "..."
+                                                     the five-line tech note before the build
     ledger.py risk KEY high --why "..."              raise the risk (the files the branch touches); never lowered
     ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
     ledger.py task KEY add T1 "title" --criteria AC1,AC2
@@ -38,6 +40,7 @@ from pathlib import Path
 STAGES = ("prepare", "build", "review", "done")
 VERDICTS = ("READY", "NEEDS WORK", "NOT READY")
 MAX_ATTEMPTS = 3
+NOTE_FIELDS = ("approach", "touches", "risks", "wont", "proof")
 KEY = re.compile(r"^[A-Za-z][A-Za-z0-9]*-\d+$|^[A-Za-z][\w-]{0,40}$")
 
 
@@ -139,6 +142,13 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "style":
         data["style"] = {"style": args.style, "why": args.why}
         tick(data)
+    elif args.command == "note":
+        note = {f: (getattr(args, f) or "").strip() for f in NOTE_FIELDS}
+        empty = [f for f, v in note.items() if not v]
+        if empty:
+            sys.exit(f"ledger: the tech note needs every line; empty: {', '.join(empty)}")
+        note["touches"] = [t.strip() for t in note["touches"].split(",") if t.strip()]
+        data["note"] = {**note, "at": tick(data)}
     elif args.command == "risk":
         if args.risk == data["risk"]:
             return 0
@@ -195,6 +205,10 @@ def run(args: argparse.Namespace) -> int:
         else:
             style = (data.get("style") or {}).get("style", "normal")
             print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']} | style {style}")
+            if data.get("note"):
+                n = data["note"]
+                print(f"  note: {n['approach']} | touches {', '.join(n['touches'])} | risks: {n['risks']} | "
+                      f"won't: {n['wont']} | proof: {n['proof']}")
             if data.get("risk_raised"):
                 print(f"  risk raised in {data['risk_raised']['stage']}: {data['risk_raised']['why']}")
             for t in view["tasks"]:
@@ -230,10 +244,12 @@ def run(args: argparse.Namespace) -> int:
 
 def mr_notes(data: dict) -> str:
     """What the MR description carries from the ledger: the calls made outside the story, and what was left."""
-    rulings, deferred = data.get("rulings", []), data.get("deferred", [])
-    if not rulings and not deferred:
-        return "Nothing decided outside the story, nothing left for later."
+    rulings, deferred, note = data.get("rulings", []), data.get("deferred", []), data.get("note")
     out = []
+    if note:
+        out += ["## The plan", "", f"- {note['approach']}", f"- Won't: {note['wont']}", f"- Proof: {note['proof']}", ""]
+    if not rulings and not deferred:
+        return "\n".join(out + ["Nothing decided outside the story, nothing left for later."])
     if rulings:
         out += ["## Decided while building", ""]
         out += [f"- {r['text']}: {r['why']}. If wrong: {r['cost']}" for r in rulings]
@@ -265,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("text"); s.add_argument("--answer")
     s = sub.add_parser("style"); s.add_argument("key"); s.add_argument("style", choices=("minimal", "normal"))
     s.add_argument("--why", required=True)
+    s = sub.add_parser("note"); s.add_argument("key")
+    for field in NOTE_FIELDS:
+        s.add_argument(f"--{field}", required=True)
     s = sub.add_parser("risk"); s.add_argument("key"); s.add_argument("risk", choices=("normal", "high"))
     s.add_argument("--why", required=True)
     s = sub.add_parser("api"); s.add_argument("key"); s.add_argument("answer", choices=("changes", "none"))

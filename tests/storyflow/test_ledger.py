@@ -35,10 +35,15 @@ class Story(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stderr)
         return json.loads(done.stdout)
 
+    def noted(self):
+        self.ledger("note", "PROJ-123", "--approach", "add Cancel() to Visit", "--touches", "src/Visits/",
+                    "--risks", "a started visit is cancelled", "--wont", "no refund", "--proof", "cancel, read it back")
+
     def prepared(self, risk="normal"):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--risk", risk)
         self.ledger("step", "PROJ-123", "story-check")
         self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
+        self.noted()
         self.ledger("step", "PROJ-123", "qa-engineer")
         if risk == "high":
             self.ledger("step", "PROJ-123", "adversary")
@@ -107,6 +112,7 @@ class Story(unittest.TestCase):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
         self.ledger("step", "PROJ-123", "story-check")
         self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
+        self.noted()
         self.ledger("step", "PROJ-123", "qa-engineer")
         question = self.next()["question"]
         self.assertIn("Build it?", question)
@@ -125,6 +131,7 @@ class Story(unittest.TestCase):
         # Then the contract is drawn before the tests, and the tests are written against it
         self.assertEqual(("run", ["contract"]), (self.next()["action"], self.next()["agents"]))
         self.ledger("step", "PROJ-123", "contract")
+        self.noted()
         tests = self.next()
         self.assertEqual(["qa-engineer"], tests["agents"])
         self.assertIn("against the contract", tests["why"])
@@ -135,6 +142,7 @@ class Story(unittest.TestCase):
         self.ledger("start", "PROJ-123", "--title", "Nightly reminder job")
         self.ledger("step", "PROJ-123", "story-check")
         self.ledger("api", "PROJ-123", "none", "--why", "a job, no endpoint")
+        self.noted()
         self.assertEqual(["qa-engineer"], self.next()["agents"])
         self.assertNotIn("PROJ-123: Contract drawn and sent", [t["subject"] for t in self.todos()])
 
@@ -188,6 +196,7 @@ class Story(unittest.TestCase):
         self.assertEqual("in_progress", todos["PROJ-123: Q1: Do guardians get the notice?"])
         self.ledger("question", "PROJ-123", "answer", "Q1", "--answer", "yes, both")
         self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
+        self.noted()
         self.ledger("step", "PROJ-123", "qa-engineer")
         todos = {t["subject"]: t["status"] for t in self.todos()}
         self.assertEqual("completed", todos["PROJ-123: Q1: Do guardians get the notice?"])
@@ -289,6 +298,7 @@ class Story(unittest.TestCase):
         self.assertEqual(("ask", "Do guardians get the notice?"), (self.next()["action"], self.next()["question"]))
         self.ledger("question", "PROJ-123", "answer", "Q1", "--answer", "yes, both")
         self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
+        self.noted()
         self.ledger("step", "PROJ-123", "qa-engineer")
         step = self.next()
         self.assertEqual("ask", step["action"])
@@ -298,6 +308,7 @@ class Story(unittest.TestCase):
         self.ledger("start", "PROJ-123", "--title", "Share a record with a guardian", "--risk", "high")
         self.ledger("step", "PROJ-123", "story-check")
         self.ledger("api", "PROJ-123", "none", "--why", "no endpoint changes")
+        self.noted()
         step = self.next()
         self.assertEqual(("run", ["qa-engineer", "adversary"], True), (step["action"], step["agents"], step["parallel"]))
 

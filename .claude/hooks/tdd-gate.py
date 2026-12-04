@@ -65,7 +65,7 @@ GREEN = re.compile(r"\bPassed!|\bTest Run Successful\b")
 COMPILE_ERROR = known_failures.COMPILE_ERROR
 KNOWN_LIST = known_failures.LIST
 EDITS = {"Write", "Edit", "MultiEdit"}
-LEDGER_WRITE = re.compile(r"\bledger\.py\b[^|;&\n]*?\s(?:start|step|question|api|risk|stage|task|verdict)\s+(?P<key>[\w-]+)"
+LEDGER_WRITE = re.compile(r"\bledger\.py\b[^|;&\n]*?\s(?:start|step|question|api|note|risk|stage|task|verdict)\s+(?P<key>[\w-]+)"
                           r"|\breview_verdict\.py\b[^|;&\n]*--record\s+(?P<recorded>[\w-]+)")
 TASK_TOOLS = {"TaskCreate", "TaskUpdate", "TodoWrite"}
 REVIEWERS = {"code-reviewer"}

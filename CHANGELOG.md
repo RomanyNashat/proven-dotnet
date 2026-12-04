@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.89 — a five-line tech note before the build
+- **`ledger.py note KEY --approach --touches --risks --wont --proof`:** the way a story will be built, what
+  it changes, what could go wrong, what it leaves alone and the journey that proves it. Every line is needed.
+- **`next_step.py`:** after the API answer and the contract, the note comes before the failing tests
+  (`action: write`, with the command); "Build it?" shows it for the developer to correct; in review, the
+  reviewers are told the changed files outside its `--touches` (tests aside), or that the change stays
+  inside it. The task list has the step.
+- **`mr-notes`** opens with the plan: the approach, what it won't do, the proof. The done gate counts a note
+  as a ledger write.
+- Existing story tests that walk prepare now write a note after the API answer.
+
 ## 0.3.88 — the risk follows the code a story touches
 - **`risk_floor.py`:** the files a branch changed since its base (committed or not), with those on a
   high-risk path named: a payment, refund, billing, consent, guardian, dependent, auth, token, secret or
