@@ -59,6 +59,9 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
   `ledger.py api KEY changes|none --why` records whether it does; when it does, the `contract` step draws
   the final contract as code with no logic, exports it and sends it as a file (`api-contract-evolution`,
   Contract first), and the failing tests are written against it.
+- **Each story has a build style.** `minimal` by default (a change to what's there: the least structure
+  that passes), `normal` for a high-risk story; `ledger.py style KEY normal --why "a new feature area"`
+  changes it. `next_step.py` gives it to `tdd-guide`, and the scope check holds a minimal build to it.
 - **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
   answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
   one full of the prepare stage.

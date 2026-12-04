@@ -111,6 +111,15 @@ with the fix.
   edge or abuse case it serves, or `follow-up: <what>` once you've taken it out), then
   `scope_check.py check scope.md --story story.md` (and `--also abuse.md`) must pass. Its follow-ups go in
   your report.
+- **Build style** (the story's ledger, `next_step.py` names it; `normal` when there's no story):
+  - **minimal**, for a change to what's there: the least structure that passes, in the service's own shape
+    (`rules/architecture.md`). The refactor step only removes duplication. No interface with one
+    implementation, new layer, pattern, general helper or options class for a constant, unless scope.md
+    gives the reason; run the scope check with `--style minimal`.
+  - **normal**, for a new service, a new feature area or a high-risk story: the refactor step also shapes
+    the code to the repo's patterns.
+  The bar is the same in both: the tests and the end-to-end journey, validation, ownership, error codes,
+  failure logs, the repo's house rules.
 
 ## Returning to the caller
 Your last message is all the caller sees, and it stays in the caller's context for the rest of the

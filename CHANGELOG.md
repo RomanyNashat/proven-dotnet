@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.87 — a build style per story: minimal or normal
+- **The ledger keeps a build style:** `minimal` by default (a change to what's there), `normal` for a
+  high-risk story; `ledger.py style KEY normal|minimal --why` changes it. `next_step.py` gives it to
+  `tdd-guide` with what it means, and `show` prints it.
+- **`scope_check.py check --style minimal`:** an interface the branch adds with one implementation is named
+  until scope.md says why it's an interface (`- file IName: interface: <why>`).
+- `tdd-guide`: minimal keeps the same bar (tests, the end-to-end journey, validation, ownership, error codes,
+  failure logs, house rules) and cuts structure; its refactor step only removes duplication.
+
 ## 0.3.86 — the contract gate, tested in a .NET test project
 - **`AgreedContract.Matches`** (`tests/SkillSamples.Tests/Contracts`): the service's own test exports the
   built OpenAPI document on every run and compares it with the agreed file, leaving out the title, version
