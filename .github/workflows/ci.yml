@@ -238,6 +238,30 @@ jobs:
           sys.exit(1 if missing else 0)
           PY
 
+  mutate-gates:
+    # The tests of our own gates must be able to fail: each changed line of a gate script is mutated, and a
+    # mutant no test notices fails the PR. The whole run is weekly (mutation.yml).
+    name: Mutation testing, our gates (changed lines)
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: The runner's own tests
+        run: python -m unittest discover tests/mutategates -v
+      - name: Mutants on the lines this change touched
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "${BASE//0/}" ]; then echo "no base (a new branch): nothing to compare"; exit 0; fi
+          python tools/ci/mutate.py --changed "$BASE" --jobs 4
+
   mutation-sample:
     name: Mutation testing sample (Stryker.NET)
     runs-on: ubuntu-26.04
