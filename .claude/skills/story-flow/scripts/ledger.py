@@ -9,6 +9,7 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py question KEY add "..." | answer Q1 --answer "..."
     ledger.py api KEY changes|none --why "..."       does the story add or change an endpoint?
     ledger.py style KEY minimal|normal --why "..."   the build style (minimal by default, normal for high risk)
+    ledger.py risk KEY high --why "..."              raise the risk (the files the branch touches); never lowered
     ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
     ledger.py task KEY add T1 "title" --criteria AC1,AC2
     ledger.py task KEY attempt T1 --result pass|fail --evidence "..."
@@ -138,6 +139,15 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "style":
         data["style"] = {"style": args.style, "why": args.why}
         tick(data)
+    elif args.command == "risk":
+        if args.risk == data["risk"]:
+            return 0
+        if args.risk == "normal":
+            sys.exit(f"ledger: {key} is high risk and a risk is never lowered: what made it high is still in the change")
+        data["risk"] = "high"
+        data["risk_raised"] = {"why": args.why, "stage": data["stage"], "at": tick(data)}
+        if (data.get("style") or {}).get("why", "").startswith("the default"):
+            data["style"] = {"style": "normal", "why": "the default for a high-risk story (raised)"}
     elif args.command == "api":
         data["api"] = {"changes": args.answer == "changes", "why": args.why}
         tick(data)
@@ -185,6 +195,8 @@ def run(args: argparse.Namespace) -> int:
         else:
             style = (data.get("style") or {}).get("style", "normal")
             print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']} | style {style}")
+            if data.get("risk_raised"):
+                print(f"  risk raised in {data['risk_raised']['stage']}: {data['risk_raised']['why']}")
             for t in view["tasks"]:
                 print(f"  {t['id']} {t['state']}: {t['title']} ({', '.join(t['criteria'])}), {len(t['attempts'])} attempts")
             for q in data["questions"]:
@@ -252,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("question"); s.add_argument("key"); s.add_argument("action", choices=("add", "answer"))
     s.add_argument("text"); s.add_argument("--answer")
     s = sub.add_parser("style"); s.add_argument("key"); s.add_argument("style", choices=("minimal", "normal"))
+    s.add_argument("--why", required=True)
+    s = sub.add_parser("risk"); s.add_argument("key"); s.add_argument("risk", choices=("normal", "high"))
     s.add_argument("--why", required=True)
     s = sub.add_parser("api"); s.add_argument("key"); s.add_argument("answer", choices=("changes", "none"))
     s.add_argument("--why", required=True)
