@@ -2,7 +2,7 @@
 """An incident while it runs: its severity, a live timeline, a time box per hypothesis, and the update due.
 
     python incident.py start  --dir DIR --severity 1-4 --summary TEXT [--tz +03:00] [--every MINUTES]
-    python incident.py note   --dir DIR TEXT [--source TEXT]
+    python incident.py note   --dir DIR TEXT [--source TEXT] [--at TIME]   # --at: something earlier
     python incident.py try    --dir DIR TEXT                     # a hypothesis, boxed to 15 minutes
     python incident.py result --dir DIR H1 confirmed|ruled-out --evidence TEXT
     python incident.py status --dir DIR
@@ -81,15 +81,19 @@ def save(folder: Path, state: dict) -> None:
 
 
 def event(folder: Path, when: datetime, what: str, source: str) -> None:
+    """Adds a row and keeps the file in time order: a note can be about something earlier (--at)."""
     path = folder / EVENTS
-    new = not path.exists()
+    rows = []
+    if path.exists():
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.reader(f))[1:]
+    rows.append([iso(when), mask(what), mask(source)])
+    rows.sort(key=lambda r: r[0])  # ISO UTC times sort as text; equal times keep the order they came in
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    if new:
-        writer.writerow(["time", "what", "source"])
-    writer.writerow([iso(when), mask(what), mask(source)])
-    with open(path, "a", encoding="utf-8", newline="") as f:
-        f.write(buffer.getvalue())
+    writer.writerow(["time", "what", "source"])
+    writer.writerows(rows)
+    path.write_text(buffer.getvalue(), encoding="utf-8", newline="")
 
 
 def open_state(state: dict) -> None:
@@ -113,11 +117,14 @@ def start(folder: Path, severity: int, summary: str, tz: str, every: int | None,
     return f"opened, severity {severity}; {due}"
 
 
-def note(folder: Path, text: str, source: str, now: datetime) -> str:
+def note(folder: Path, text: str, source: str, at: datetime | None, now: datetime) -> str:
     state = load(folder)
     open_state(state)
-    event(folder, now, text, source or "note")
-    return f"noted at {shown(now, state)}"
+    when = at or now
+    if when > now:
+        raise IncidentError("--at is when it happened: it can't be later than now")
+    event(folder, when, text, source or "note")
+    return f"noted at {shown(when, state)}"
 
 
 def try_hypothesis(folder: Path, text: str, now: datetime) -> str:
@@ -239,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     commands["start"].add_argument("--every", type=int)
     commands["note"].add_argument("text")
     commands["note"].add_argument("--source", default="")
+    commands["note"].add_argument("--at", help="when it happened, if earlier than now (ISO time with offset)")
     commands["try"].add_argument("text")
     commands["result"].add_argument("id")
     commands["result"].add_argument("verdict", choices=["confirmed", "ruled-out"])
@@ -250,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         now = parse_now(args.now)
         out = {
             "start": lambda: start(args.dir, args.severity, args.summary, args.tz, args.every, now),
-            "note": lambda: note(args.dir, args.text, args.source, now),
+            "note": lambda: note(args.dir, args.text, args.source, parse_now(args.at) if args.at else None, now),
             "try": lambda: try_hypothesis(args.dir, args.text, now),
             "result": lambda: result(args.dir, args.id, args.verdict, args.evidence, now),
             "status": lambda: status(args.dir, now),

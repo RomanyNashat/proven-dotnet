@@ -12,7 +12,7 @@ postmortem reads beside the log exports, so nothing has to be remembered afterwa
 
 ```bash
 python incident.py start  --dir ~/incidents/2026-12-05-bookings --severity 1 --summary "Bookings fail with 500" --tz +03:00
-python incident.py note   --dir ... "Release 4.2 deployed at 20:55" --source "deploy history"
+python incident.py note   --dir ... "Release 4.2 deployed" --source "deploy history" --at 2026-12-05T20:55:00+03:00
 python incident.py try    --dir ... "Database pool exhausted"
 python incident.py result --dir ... H1 ruled-out --evidence "pool at 12/100 on the APM chart, 21:00-21:20"
 python incident.py status --dir ...
@@ -33,7 +33,8 @@ the timeline gets shared. Still, paste only what §1 allows.
   says so: rule it in or out with what you have, or write down why it gets more time. Two ideas chased at
   once usually means neither is ruled out.
 - **What isn't in a log goes in as a note:** a deploy, an alert, a config change, what someone tried and
-  when, who was asked for what (§6). The postmortem's timeline has them only if they're here.
+  when, who was asked for what (§6). Something learned late takes `--at` with when it happened; the file
+  stays in time order. The postmortem's timeline has them only if they're here.
 - **The update draft** says the severity, the impact, the cause if found, what is being checked, what was
   ruled out and when the next update comes. The developer sends it, in the team's channel.
 - **Close needs the fix,** and every hypothesis with a result. Then the 5 whys (`problem-analysis`) and

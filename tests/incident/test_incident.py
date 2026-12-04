@@ -155,6 +155,18 @@ class Rules(IncidentTestCase):
         self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
         self.assertIn("H1 open, 11 min left", self.ok("status", at="2026-12-05T21:05:00+03:00"))
 
+    def test_note_at_an_earlier_time_lands_in_order(self):
+        self.started(at="2026-12-05T21:10:00+03:00")
+        self.ok("note", "Release 4.2 deployed", "--at", "2026-12-05T20:55:00+03:00", at="2026-12-05T21:12:00+03:00")
+        rows = self.events()
+        self.assertEqual([r["what"] for r in rows][0], "Release 4.2 deployed")
+        self.assertEqual(rows[0]["time"], "2026-12-05T17:55:00Z")
+
+    def test_note_at_a_later_time_fails(self):
+        self.started()
+        self.assertIn("can't be later than now",
+                      self.fails("note", "soon", "--at", "2026-12-05T22:00:00+03:00", at="2026-12-05T21:01:00+03:00"))
+
     def test_state_file_is_json_with_the_summary(self):
         self.started()
         state = json.loads((self.dir / "incident.json").read_text(encoding="utf-8"))

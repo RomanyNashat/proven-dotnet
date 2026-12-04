@@ -7,7 +7,7 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
 - **`production-diagnostics/scripts/incident.py`:** one folder per incident with its state and
   `events.csv` (time, what, source), the timeline a postmortem reads beside the log exports. `start` sets
   the severity and the update cadence (1: 30 minutes, 2: 60, 3: 120, 4: none); `note` adds what no log
-  shows; `try` boxes one hypothesis at a time to 15 minutes and `result` closes it with its evidence;
+  shows (`--at` for something learned late; the file stays in time order); `try` boxes one hypothesis at a time to 15 minutes and `result` closes it with its evidence;
   `status` says what is open, what has run past its box and whether an update is late; `update` drafts the
   news for the people waiting (never sent); `close` needs the fix and every hypothesis settled.
 - Times stored in UTC, shown at a fixed offset (no tzdata needed); long digit runs and emails masked
