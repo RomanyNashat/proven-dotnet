@@ -2,12 +2,13 @@
 """A checkpoint before the auto-compact, instead of a summary that loses what was in flight. Opt-in:
 PROVEN_CHECKPOINT_BEFORE_COMPACT=1.
 
-    pre   (from pre-compact.py) An automatic compact is put off (exit 2: Claude Code skips a compact it
+    pre   (from pre-compact.py, a PreCompact hook in the foreground) An automatic compact is put off (exit 2: Claude Code skips a compact it
           started before the context limit, and the conversation goes on) while the context has grown by
           less than PROVEN_CHECKPOINT_MARGIN tokens (20,000) since the first one was put off, and no
           checkpoint has been written since. Past the margin, or once a checkpoint exists, it goes
           through, and the summary is told to keep the checkpoint's path.
-    stop  (a task of stop.py) The turn that put a compact off is sent back once: write the checkpoint
+    stop  (from tdd-gate.py done, the Stop hook in the foreground; stop.py runs in the background and
+          can't send a turn back) The turn that put a compact off is sent back once: write the checkpoint
           (~/.claude/commands/checkpoint.md), give the resume line, and say the compact can go ahead.
 
 A manual /compact is never put off. A compact Claude Code starts after the API refused an over-long
@@ -107,15 +108,3 @@ def stop(payload: dict) -> str | None:
             'dirty files, what is in flight, saved to ~/.claude/sessions/checkpoint-<timestamp>.md), give the '
             'resume line, and tell the developer the compact can go ahead.')
 
-
-def main():
-    """As a task of stop.py: returns the message that sends the turn back, or None."""
-    try:
-        payload = json.loads(sys.stdin.read() or '{}')
-    except ValueError:
-        return None
-    try:
-        return stop(payload) if 'stop' in sys.argv[1:] else None
-    except Exception as e:
-        warn('compact-checkpoint', e)
-        return None

@@ -35,16 +35,16 @@ class CheckpointBeforeCompact(unittest.TestCase):
         with open(self.transcript, "a", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(l) for l in lines) + "\n")
 
-    def hook(self, script, payload, env=None):
+    def hook(self, script, payload, env=None, args=()):
         base = {"session_id": "s1", "transcript_path": str(self.transcript), "cwd": str(self.repo)}
-        return subprocess.run([sys.executable, str(HOOKS / script)], input=json.dumps({**base, **payload}),
+        return subprocess.run([sys.executable, str(HOOKS / script), *args], input=json.dumps({**base, **payload}),
                               capture_output=True, text=True, encoding="utf-8", cwd=self.repo, env=env or self.env)
 
     def compact(self, trigger="auto", env=None):
         return self.hook("pre-compact.py", {"hook_event_name": "PreCompact", "trigger": trigger, "custom_instructions": None}, env)
 
     def stop(self, active=False):
-        return self.hook("stop.py", {"hook_event_name": "Stop", "stop_hook_active": active})
+        return self.hook("tdd-gate.py", {"hook_event_name": "Stop", "stop_hook_active": active}, args=["done"])
 
     def write_checkpoint(self):
         folder = self.home / ".claude" / "sessions"
@@ -92,6 +92,25 @@ class CheckpointBeforeCompact(unittest.TestCase):
     def test_production_an_unreadable_transcript_never_blocks_the_compact(self):
         self.transcript.write_text("not json\n", encoding="utf-8")
         self.assertEqual(0, self.compact().returncode)
+
+
+class RegisteredToBlock(unittest.TestCase):
+    """A hook that runs in the background (async) can't block: Claude Code doesn't wait for its exit code.
+    The two that put a compact off and send the turn back must be registered to run in the foreground."""
+
+    def hooks(self, event, script):
+        settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
+        return [h for g in settings["hooks"].get(event, []) for h in g["hooks"] if script in h["command"]]
+
+    def test_the_precompact_hook_runs_in_the_foreground(self):
+        found = self.hooks("PreCompact", "pre-compact.py")
+        self.assertTrue(found)
+        self.assertFalse(any(h.get("async") for h in found))
+
+    def test_the_turn_is_sent_back_by_a_stop_hook_that_runs_in_the_foreground(self):
+        found = self.hooks("Stop", "tdd-gate.py done")
+        self.assertTrue(found)
+        self.assertFalse(any(h.get("async") for h in found))
 
 
 if __name__ == "__main__":
