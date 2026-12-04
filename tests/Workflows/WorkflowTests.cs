@@ -83,10 +83,38 @@ public sealed class WorkflowTests
         Assert.Contains("type=sha,prefix=,format=long", Text(Map(meta, "with"), "tags"));
         foreach (var deploy in new[] { "deploy-staging", "deploy-production" })
         {
-            var deploys = Steps(Map(jobs, deploy)).Select(s => Text(s, "run")).Where(r => r.Contains("kubectl set image")).ToList();
+            var deploys = Steps(Map(jobs, deploy)).Where(s => Text(s, "run").Contains("kubectl set image")).ToList();
             Assert.NotEmpty(deploys);
-            Assert.All(deploys, r => Assert.Contains("needs.build-and-push.outputs.image-tag", r));
+            Assert.All(deploys, s => Assert.Contains("needs.build-and-push.outputs.image-tag", Text(Map(s, "env"), "IMAGE")));
+            Assert.All(deploys, s => Assert.Contains("\"$IMAGE\"", Text(s, "run")));
         }
+    }
+
+    [Theory]
+    [InlineData("pr-validation.yml")]
+    [InlineData("deploy.yml")]
+    [InlineData("reusable-build.yml")]
+    public void Scripts_TakeNoExpression_SoAValueCantRunAsCode(string file)
+    {
+        var scripts = Map(Load(file), "jobs").Children.Values.OfType<YamlMappingNode>()
+            .Where(job => job.Children.ContainsKey(new YamlScalarNode("steps")))
+            .SelectMany(Steps).Select(s => Text(s, "run")).Where(r => r.Length > 0);
+
+        Assert.All(scripts, r => Assert.DoesNotContain("${{", r));
+    }
+
+    [Theory]
+    [InlineData("pr-validation.yml")]
+    [InlineData("deploy.yml")]
+    [InlineData("reusable-build.yml")]
+    public void Actions_ArePinnedToACommit_SoAMovedTagCantChangeWhatRuns(string file)
+    {
+        var uses = Map(Load(file), "jobs").Children.Values.OfType<YamlMappingNode>()
+            .Where(job => job.Children.ContainsKey(new YamlScalarNode("steps")))
+            .SelectMany(Steps).Select(s => Text(s, "uses")).Where(u => u.Length > 0).ToList();
+
+        Assert.NotEmpty(uses);
+        Assert.All(uses, u => Assert.Matches(@"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", u));
     }
 
     [Fact]
