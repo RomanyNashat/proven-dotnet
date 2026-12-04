@@ -4,13 +4,35 @@ name: skill-samples
 
 on:
   pull_request:
-    paths: ['.claude/skills/**', 'project-skills/**', 'tests/SkillSamples.Tests/**', 'tests/SkillSamples.OrdersApi/**', 'tests/Workflows/**', 'tests/Directory.Packages.props', 'tools/ci/service.sh', '.github/workflows/skill-samples.yml']
   push:
     branches: [main]
-    paths: ['.claude/skills/**', 'project-skills/**', 'tests/SkillSamples.Tests/**', 'tests/SkillSamples.OrdersApi/**', 'tests/Workflows/**', 'tests/Directory.Packages.props', 'tools/ci/service.sh', '.github/workflows/skill-samples.yml']
+
+permissions:
+  contents: read
 
 jobs:
+  changes:
+    # Instead of a `paths:` filter, which skips the whole workflow and leaves a required check waiting:
+    # the jobs below skip, and "Skill samples: done" always reports.
+    name: What changed (skill samples)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci/changed.py --event "$EVENT" --base "$BASE" -- '.claude/skills/**' 'project-skills/**' 'tests/SkillSamples.Tests/**' 'tests/SkillSamples.OrdersApi/**' 'tests/Workflows/**' 'tests/Directory.Packages.props' 'tools/ci/service.sh' '.github/workflows/skill-samples.yml' >> "$GITHUB_OUTPUT"
+
   samples:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     # Two jobs in parallel: the database samples, and everything else. Each starts only the services its
     # tests use. The SQL list below decides the split by namespace; a new namespace runs in "other" by
     # default, so a test that needs a database and isn't listed fails loudly there.
@@ -31,12 +53,14 @@ jobs:
       SERVICES: ${{ matrix.services }}
       SQL_NAMESPACES: Auth AuthServer AzureDeployment Cap Compliance CronJobs DapperReads Ddd EfCore EfOutbox Integration Jobs Localization MsSql Postgres Scheduling Secrets Workers
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
       # The packages restore from the runner's cache when the project files haven't changed.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('tests/Directory.Packages.props', 'tests/SkillSamples.Tests/*.csproj', 'tests/SkillSamples.OrdersApi/*.csproj') }}
@@ -48,6 +72,7 @@ jobs:
       - name: Install oasdiff
         run: |
           curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/oasdiff.tgz https://github.com/oasdiff/oasdiff/releases/download/v1.11.7/oasdiff_1.11.7_linux_amd64.tar.gz
+          echo "97f1052365f74e6fd6f4d8fa108606e09391aebb8ecbf3b5e7a4059d54327224  /tmp/oasdiff.tgz" | sha256sum -c -
           mkdir -p /tmp/oasdiff && tar -xzf /tmp/oasdiff.tgz -C /tmp/oasdiff
           echo "OASDIFF=/tmp/oasdiff/oasdiff" >> "$GITHUB_ENV"
       - name: Start downloading this job's services
@@ -140,3 +165,21 @@ jobs:
           RABBITMQ_URL: amqp://samples:samples@localhost:5672/
           PG_URL: Host=localhost;Username=postgres;Password=postgres;Database=postgres
           MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Samples-2026!;Encrypt=True;TrustServerCertificate=True
+
+  done:
+    # The one check main requires from this workflow: it passes when every job passed or was skipped.
+    name: "Skill samples: done"
+    if: always()
+    needs: [changes, samples]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: n["result"] for job, n in json.loads(os.environ["RESULTS"]).items()}
+          print(results)
+          sys.exit(1 if any(r in ("failure", "cancelled") for r in results.values()) else 0)
+          PY

@@ -5,18 +5,42 @@ name: fix-evals
 
 on:
   pull_request:
-    paths: ['tests/evals/fix-*/**', 'tests/evals/story-check/**', '.claude/skills/story-check/**', 'tests/evals/business-rules/**', '.claude/skills/business-rules/**', 'tests/evals/tools/**', 'tools/ci/service.sh', '.github/workflows/fix-evals.yml']
   push:
     branches: [main]
-    paths: ['tests/evals/fix-*/**', 'tests/evals/story-check/**', '.claude/skills/story-check/**', 'tests/evals/business-rules/**', '.claude/skills/business-rules/**', 'tests/evals/tools/**', 'tools/ci/service.sh', '.github/workflows/fix-evals.yml']
+
+permissions:
+  contents: read
 
 jobs:
+  changes:
+    # Instead of a `paths:` filter, which skips the whole workflow and leaves a required check waiting:
+    # the jobs below skip, and "Fix evals: done" always reports.
+    name: What changed (fix evals)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci/changed.py --event "$EVENT" --base "$BASE" -- 'tests/evals/fix-*/**' 'tests/evals/story-check/**' '.claude/skills/story-check/**' 'tests/evals/business-rules/**' '.claude/skills/business-rules/**' 'tests/evals/tools/**' 'tools/ci/service.sh' '.github/workflows/fix-evals.yml' >> "$GITHUB_OUTPUT"
+
   grade:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Fix eval (hidden tests)
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start SQL Server
         run: bash tools/ci/service.sh start mssql
       - name: SQL Server 2022
@@ -42,17 +66,21 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-hard results --json scores-fix-hard.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-results
           path: results/
 
   grade-lab:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Fix eval, round three (hidden tests, PostgreSQL)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -95,7 +123,7 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-lab-results
           path: |
@@ -103,11 +131,15 @@ jobs:
             scores-fix-lab.json
 
   grade-sync:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Fix eval, round four (hidden tests, PostgreSQL, two pods, no tzdata)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -150,7 +182,7 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-sync-results
           path: |
@@ -158,11 +190,15 @@ jobs:
             scores-fix-sync.json
 
   grade-story-check:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Story-check eval (each report against the planted gaps and hidden answers)
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/story-check
@@ -174,11 +210,15 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/story-check results --json scores-story-check.json | tee -a "$GITHUB_STEP_SUMMARY"
 
   grade-business-rules:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Business-rules eval (each rules.md against the enforced rules and the decoys)
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/business-rules
@@ -190,11 +230,15 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/business-rules results --json scores-business-rules.json | tee -a "$GITHUB_STEP_SUMMARY"
 
   grade-qa:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: QA eval (a run's tests against ten planted bugs)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/fix-qa
@@ -215,7 +259,7 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-qa results --json scores-fix-qa.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-qa-results
           path: |
@@ -223,11 +267,15 @@ jobs:
             scores-fix-qa.json
 
   grade-abuse:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Abuse eval (a run's desk against what a cheater, thief or forger tries)
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Grade every copy
         run: |
           base=tests/evals/fix-abuse
@@ -260,7 +308,7 @@ jobs:
           python3 tests/evals/tools/grade.py tests/evals/fix-abuse-domain results-domain --json scores-fix-abuse-domain.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-abuse-results
           path: |
@@ -270,11 +318,15 @@ jobs:
             scores-fix-abuse-domain.json
 
   grade-upgrade:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Upgrade eval (hidden tests on .NET 10, PostgreSQL)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -300,7 +352,7 @@ jobs:
         run: python3 tests/evals/tools/grade.py tests/evals/fix-upgrade results --json scores-fix-upgrade.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-upgrade-results
           path: |
@@ -308,11 +360,15 @@ jobs:
             scores-fix-upgrade.json
 
   grade-labs:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Fix eval, round five (hidden tests, PostgreSQL)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
@@ -355,9 +411,27 @@ jobs:
           fi
       - name: Build and test logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fix-eval-labs-results
           path: |
             results/
             scores-fix-labs.json
+
+  done:
+    # The one check main requires from this workflow: it passes when every job passed or was skipped.
+    name: "Fix evals: done"
+    if: always()
+    needs: [changes, grade, grade-lab, grade-sync, grade-story-check, grade-business-rules, grade-qa, grade-abuse, grade-upgrade, grade-labs]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: n["result"] for job, n in json.loads(os.environ["RESULTS"]).items()}
+          print(results)
+          sys.exit(1 if any(r in ("failure", "cancelled") for r in results.values()) else 0)
+          PY

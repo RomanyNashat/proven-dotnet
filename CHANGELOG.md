@@ -3,6 +3,31 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.94 — every workflow can be a required check
+- **No more `paths:` filters** on skill-samples, roslyn, fix-evals and infra-samples. A filter skipped the
+  whole workflow, so main couldn't require it: a required check that never starts waits forever. Each now
+  starts on every PR, a first job (`tools/ci/changed.py`, the same patterns) decides whether its jobs run,
+  and a last job, "<workflow>: done", always runs and fails if any job failed or was cancelled.
+- `changed.py` runs everything on a manual or scheduled run, a new branch, or a base git can't find.
+
+## 0.3.93 — the samples fail on a known-vulnerable package
+- **`tools/ci/check-sample-audit.py`** (CI, in the mutation-sample job, which always runs): every sample
+  project under `tests/` is evaluated by MSBuild, and must have NuGet's audit on with NU1901-NU1904 as
+  errors. Then a probe with a known high-severity package, written to a temporary folder, must fail its
+  restore with NU1903, the proof that the setting works.
+- Seven projects only warned: the five docker samples (`tests/Infra/docker`, now with the same audit lines
+  as the MsBuild sample) and the two test projects of the mutation sample. All restore clean today.
+
+## 0.3.92 — the CI's own supply chain
+- **Every action is pinned to a commit SHA**, with its version in a comment (checkout 7.0.1, setup-dotnet
+  6.1.0, setup-python 7.1.0, upload-artifact 7.0.2, cache 6.1.0). A tag can be moved to other code; a
+  SHA can't. Dependabot (`.github/dependabot.yml`) proposes new SHAs weekly, for releases at least seven
+  days old.
+- **zizmor runs in CI** (Content) and passes with no findings: checkout no longer leaves the token in
+  the workspace (`persist-credentials: false`), and the skill-samples and fix-evals workflows read only.
+- **Downloaded tools are checked by SHA-256** before they run: actionlint, oasdiff and k6 against their
+  publishers' checksum files; kubeconform and Bicep against the hash recorded when they were pinned.
+
 ## 0.3.91 — a checkpoint before the auto-compact (opt-in)
 - **`PROVEN_CHECKPOINT_BEFORE_COMPACT=1`** (in settings `env`; `0` by default): the first automatic compact
   of a session is put off (the PreCompact hook exits 2, and Claude Code goes on uncompacted), the turn

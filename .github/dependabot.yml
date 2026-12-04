@@ -1,0 +1,16 @@
+# The actions the workflows use are pinned to commit SHAs (zizmor fails CI on a tag). Dependabot keeps the
+# pins current: one weekly PR for all of them, and only for releases at least a week old, so a hijacked
+# release has time to be caught before it reaches our CI.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
