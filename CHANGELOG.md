@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.88 — the risk follows the code a story touches
+- **`risk_floor.py`:** the files a branch changed since its base (committed or not), with those on a
+  high-risk path named: a payment, refund, billing, consent, guardian, dependent, auth, token, secret or
+  migration word in the path, any `.sql` file, or a piece of a path in the repo's
+  `.claude/high-risk-paths.txt`. Test files and `.claude/` don't count.
+- **`next_step.py`, in build and review:** a normal-risk story whose branch touches such a file is told to
+  record the raise first (`ledger.py risk KEY high --why`), then `adversary` writes the abuse cases before
+  the next task. The task list shows both.
+- **`ledger.py risk`:** raises a story's risk and keeps why and when; a risk is never lowered. A default build
+  style moves to normal with it. The done gate counts it as a ledger write.
+
 ## 0.3.87 — a build style per story: minimal or normal
 - **The ledger keeps a build style:** `minimal` by default (a change to what's there), `normal` for a
   high-risk story; `ledger.py style KEY normal|minimal --why` changes it. `next_step.py` gives it to

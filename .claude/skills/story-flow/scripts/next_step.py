@@ -14,6 +14,10 @@ again. Between stages it always asks the developer.
     review   the three reviewers at the same time, a fresh agent to verify their findings, qa-scan,
              then the verdict: READY asks about the MR, NEEDS WORK and NOT READY ask to go back
 
+    In build and review, the files the branch touches set a floor under the risk (risk_floor.py): a normal
+    story whose code reaches a payment, consent or auth path is told to record the raise first, and then
+    adversary writes the abuse cases before the next task. The risk is never lowered.
+
     next_step.py KEY --todos
 
 The task list the session shows the developer (Claude Code's task list), read from the same ledger: the
@@ -30,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
+from risk_floor import floor  # noqa: E402
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
 STAGES = ("prepare", "build", "review", "done")
@@ -51,9 +56,28 @@ def style_of(data: dict) -> str:
 
 
 def step(action: str, why: str, agents: list[str] | None = None, task: str | None = None,
-         question: str | None = None, parallel: bool = False) -> dict:
+         question: str | None = None, parallel: bool = False, command: str | None = None) -> dict:
     return {"action": action, "agents": agents or [], "parallel": parallel, "task": task, "question": question,
-            "why": why}
+            "why": why, "command": command}
+
+
+def adversary_ran(data: dict) -> bool:
+    return any("adversary" in names for names in data["steps"].values())
+
+
+def risk_first(repo: Path, data: dict, base: str | None) -> dict | None:
+    """In build or review: record a raise the touched files call for, then the abuse cases it calls for."""
+    if data["risk"] != "high":
+        found = floor(repo, base)
+        if found["risk"] == "high":
+            files = ", ".join(found["files"])
+            return step("record", f"the change touches a high-risk path ({files}): the risk is raised, never lowered",
+                        command=f'ledger.py risk {data["key"]} high --why "touches {files}"')
+        return None
+    if not adversary_ran(data):
+        return step("run", "the risk is high and no abuse cases are written yet: adversary writes them as failing "
+                    "tests before the next task", ["adversary"])
+    return None
 
 
 def prepare(data: dict, done: list[str]) -> dict:
@@ -136,6 +160,8 @@ def current_item(data: dict, now: dict) -> str | None:
         return now["task"]  # tdd-guide on it, QA's check of it, or its escalation
     if now["action"] == "run":
         agents = set(now["agents"])
+        if data["stage"] != "prepare" and "adversary" in agents:
+            return "abuse"
         for item, names in (("story-check", {"story-check"}), ("contract", {"contract"}),
                             ("tests", {"qa-engineer", "adversary"}),
                             ("planner", {"planner"}), ("reviewers", set(REVIEWERS)),
@@ -148,6 +174,8 @@ def current_item(data: dict, now: dict) -> str | None:
             return "api"
         asked = next((q["id"] for q in data["questions"] if not q["answer"] and q["text"] == now["question"]), None)
         return asked or {"prepare": "go-build", "build": "go-review", "review": "go-mr"}.get(data["stage"])
+    if now["action"] == "record":
+        return "risk"
     return None
 
 
@@ -171,6 +199,11 @@ def todos(data: dict, now: dict) -> list[dict]:
                past("prepare") or all(a in steps["prepare"] for a in wanted)),
               ("go-build", "Waiting on you: build it?", "Waiting for the go to build", past("prepare")),
               ("planner", "Split into tasks (planner)", "Splitting the story into tasks", bool(data["tasks"]))]
+    if now["action"] == "record":
+        items.append(("risk", "Raise the risk to high: the change touches a high-risk path", "Raising the risk", False))
+    if data.get("risk_raised") or (data["risk"] == "high" and data["stage"] != "prepare" and not adversary_ran(data)):
+        items.append(("abuse", "Abuse cases (adversary): the risk was raised", "Writing the abuse cases",
+                      adversary_ran(data)))
     for task in data["tasks"]:
         state = task_state(task)
         label = f"{task['id']}: {task['title']}" + (f" ({', '.join(task['criteria'])})" if task["criteria"] else "")
@@ -190,13 +223,14 @@ def todos(data: dict, now: dict) -> list[dict]:
             for item, subject, active, finished in items]
 
 
-def next_step(repo: Path, key: str) -> dict:
+def next_step(repo: Path, key: str, base: str | None = None) -> dict:
     data = load(repo, key)
     done = data["steps"].get(data["stage"], [])
     if data["stage"] == "done":
         now = step("none", "the story is done")
     else:
-        now = {"prepare": prepare, "build": build, "review": review}[data["stage"]](data, done)
+        now = (data["stage"] in ("build", "review") and risk_first(repo, data, base)) or \
+            {"prepare": prepare, "build": build, "review": review}[data["stage"]](data, done)
     return {**now, "todos": todos(data, now)}
 
 
@@ -206,8 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", default=".")
     p.add_argument("--json", action="store_true")
     p.add_argument("--todos", action="store_true", help="the task list to show, read from the ledger")
+    p.add_argument("--base", help="the branch the change goes into, for the risk floor (default: found)")
     a = p.parse_args(argv)
-    result = next_step(repo_root(Path(a.repo).resolve()), a.key)
+    result = next_step(repo_root(Path(a.repo).resolve()), a.key, a.base)
     if a.todos:
         print("\n".join(f"[{t['status']}] {t['subject']}" for t in result["todos"]))
     elif a.json:
@@ -217,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
                 + (f" on {result['task']}" if result["task"] else ""),
                 "ask": f"ask the developer: {result['question']}",
                 "escalate": f"stop: {result['task']} needs the developer",
+                "record": f"record it: {result['command']}",
                 "none": "nothing: the story is done"}[result["action"]]
         print(f"Next: {what}\n  why: {result['why']}")
     return 0
