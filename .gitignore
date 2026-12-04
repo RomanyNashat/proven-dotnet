@@ -18,3 +18,4 @@ try-first-report.txt
 .qa/
 # the story-check eval keeps its copies' reports under .qa/, as the skill writes them
 !tests/evals/story-check/**/.qa/
+node_modules/

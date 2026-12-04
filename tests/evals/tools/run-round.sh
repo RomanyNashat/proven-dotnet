@@ -63,9 +63,14 @@ TOOLS='Read,Edit,Write,Glob,Grep,TodoWrite,Bash(dotnet *),Bash(python3 *),Bash(l
 # they take the session's, as every round before E4 ran.
 SUBAGENT=()
 [ -n "${EVAL_SUBAGENT_EFFORT:-}" ] && SUBAGENT=(CLAUDE_CODE_SUBAGENT_EFFORT="$EVAL_SUBAGENT_EFFORT")
+# CI's live evals sign in with a subscription token (`claude setup-token`) or an API key; on the laptop neither
+# is set and Claude Code uses the signed-in account.
+KEY=()
+[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && KEY+=(CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN")
+[ -n "${ANTHROPIC_API_KEY:-}" ] && KEY+=(ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY")
 
 cd "$RUN/work"
-env -i "${SUBAGENT[@]}" PATH="$PATH" HOME="$RUN/home" DOTNET_CLI_HOME="$RUN/home" NUGET_PACKAGES="$RUN/home/.nuget/packages" \
+env -i "${SUBAGENT[@]}" "${KEY[@]}" PATH="$PATH" HOME="$RUN/home" DOTNET_CLI_HOME="$RUN/home" NUGET_PACKAGES="$RUN/home/.nuget/packages" \
   ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" HTTP_PROXY="${HTTP_PROXY:-}" \
   NO_PROXY="${NO_PROXY:-}" SSL_CERT_FILE="${SSL_CERT_FILE:-}" NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}" \
   REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-}" \
