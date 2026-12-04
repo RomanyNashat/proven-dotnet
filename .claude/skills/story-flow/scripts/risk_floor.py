@@ -9,8 +9,10 @@ changed since the base branch (committed, staged, or not yet added) and names th
 
 - built in: a word in the path such as payment, refund, billing, wallet, consent, guardian, dependent, auth,
   permission, password, token, secret, encrypt or migration, and any `.sql` file;
-- the repo's own list, `.claude/high-risk-paths.txt`: one piece of a path per line (`Vitals/`), `#` for
-  comments.
+- the repo's own list, `.claude/high-risk-paths.txt`, and the installed harness's: `high-risk-paths.txt`
+  in the folder that holds its skills (`~/.claude`), or in a layer's own folder one level down
+  (`~/.claude/<layer id>/`, where a layer's `files/` land), so a team layer ships the words of its domain
+  once. One piece of a path per line (`Vitals/`), `#` for comments.
 
 Test files and the harness's own `.claude/` folder don't count: a test named after the refunds is not a
 change to them. The floor only raises: next_step.py asks the session to record it with
@@ -32,6 +34,8 @@ WORDS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?|[\w.]*\.Tests?)/|Tests?\.cs$", re.I)
 BASES = ("origin/main", "origin/master", "main", "master")
 OWN_LIST = Path(".claude") / "high-risk-paths.txt"
+HARNESS = Path(__file__).resolve().parents[3]
+LIST_NAME = "high-risk-paths.txt"
 
 
 def git(repo: Path, *args: str) -> tuple[int, str]:
@@ -61,11 +65,13 @@ def changed_files(repo: Path, base: str | None) -> list[str]:
 
 
 def own_list(repo: Path) -> list[str]:
-    path = repo / OWN_LIST
-    if not path.exists():
-        return []
-    lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8-sig").splitlines())
-    return [line.lower() for line in lines if line]
+    """The repo's list and the installed harness's, one piece of a path per line."""
+    pieces: list[str] = []
+    for path in dict.fromkeys((repo / OWN_LIST, HARNESS / LIST_NAME, *sorted(HARNESS.glob(f"*/{LIST_NAME}")))):
+        if path.exists():
+            lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8-sig").splitlines())
+            pieces += [line.lower() for line in lines if line]
+    return pieces
 
 
 def is_risky(path: str, extra: list[str]) -> bool:

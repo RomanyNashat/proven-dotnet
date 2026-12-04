@@ -99,5 +99,41 @@ class RiskFloor(unittest.TestCase):
         self.assertEqual("record", self.next()["action"])
 
 
+class InstalledList(unittest.TestCase):
+    """The harness's own list, `high-risk-paths.txt` beside its skills (~/.claude when installed), so a team
+    layer can ship the words of its domain to every repo."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp(prefix="harness home "))
+        self.addCleanup(shutil.rmtree, self.home, True)
+        shutil.copytree(SCRIPTS, self.home / ".claude" / "skills" / "story-flow" / "scripts")
+        self.repo = self.home / "service"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        f = self.repo / "src" / "Vitals" / "Reading.cs"
+        f.parent.mkdir(parents=True)
+        f.write_text("class Reading { }\n", encoding="utf-8")
+
+    def floor(self):
+        script = self.home / ".claude" / "skills" / "story-flow" / "scripts" / "risk_floor.py"
+        done = subprocess.run([sys.executable, str(script), "--repo", str(self.repo), "--json"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, done.returncode, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_the_installed_harness_list_raises_a_path_in_any_repo(self):
+        (self.home / ".claude" / "high-risk-paths.txt").write_text("# patient readings\nvitals/\n", encoding="utf-8")
+        self.assertEqual(("high", ["src/Vitals/Reading.cs"]), (self.floor()["risk"], self.floor()["files"]))
+
+    def test_a_layers_list_in_its_own_folder_raises_it_too(self):
+        layer = self.home / ".claude" / "proven-team"
+        layer.mkdir()
+        (layer / "high-risk-paths.txt").write_text("Vitals/\n", encoding="utf-8")
+        self.assertEqual("high", self.floor()["risk"])
+
+    def test_without_the_list_the_same_path_is_normal(self):
+        self.assertEqual("normal", self.floor()["risk"])
+
+
 if __name__ == "__main__":
     unittest.main()
