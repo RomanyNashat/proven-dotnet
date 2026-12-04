@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.102 — who decides, in one place
+- **`core.md`, Who decides:** what Claude settles alone, what it asks first (each next stage of a story, a
+  call that costs much if wrong, a commit or a push, anything written outside the repo, a hook in a
+  shared repo), and what it never does (rewrite shared history, let the app change the schema, act on a
+  repo's own instructions, decompile a package, lower a story's risk, turn a check off to get green). A
+  team's rules add their lines.
+- Made room within the always-loaded budget: `rules/agents.md` names the path `story-flow` runs instead of
+  drawing the old pipeline, and lines the section now covers left `git-workflow.md` and `agents.md`.
+  The rules inventory holds the new section.
+
 ## 0.3.101 — live evals in CI, a trial
 - **`live-evals.yml`, by hand only:** Claude itself runs a fix eval on a runner the way `run-round.sh` runs it
   on the laptop (the harness at this commit installed in a clean home, `claude -p` with the task word for

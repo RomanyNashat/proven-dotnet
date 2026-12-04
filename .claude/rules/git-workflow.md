@@ -25,16 +25,14 @@ Examples: `feat(notifications): add push bulk chunking with 500-item limit`,
 - Delete the branch after merge unless your team keeps them for traceability.
 
 ## Claude and Git
-- **Claude doesn't commit or push on its own initiative.** It drafts the commit message and asks; it
-  commits when asked, and pushes only when asked. To make this a hard stop, set `git commit` and
-  `git push` to `ask` in your permissions.
+- **Claude doesn't commit or push on its own initiative** (`core.md`, Who decides): it drafts the message
+  and asks. For a hard stop, set `git commit` and `git push` to `ask` in your permissions.
 - **Never rewrite shared history:** no force-push, `reset --hard` or rebase of a branch others use.
 - **Plain human voice** in commit subject and body — no AI tells; see `skills/simplicity/`.
 - AI attribution trailers follow your settings (`attribution` in settings.json).
 
 ## Rules
 - Every commit must build and pass tests — no broken commits on shared branches.
-- Never force-push to the main branch or any shared branch.
 - Re-apply, never re-merge, a change whose commit was reverted: git takes the branch as already merged,
   and the change silently doesn't come back.
 - PR title follows the commit format: `feat(scope): description`.
