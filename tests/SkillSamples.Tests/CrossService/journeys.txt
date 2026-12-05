@@ -3,3 +3,4 @@
 # A quarantined journey adds:  # quarantined: <cause>, <issue>, since YYYY-MM-DD
 cancel-visit-refund | CrossServiceTests.Story_APatientCancelsAVisit_TheRefundsServiceShowsTheRefund | POST /visits/{id}/cancel (visits) -> GET /visits/{id}/refunds (refunds)
 refund-after-consumer-outage | CrossServiceTests.Story_TheRefundsConsumerIsDownWhenAVisitIsCancelled_ItComesBack_AndRefundsOnce | POST /visits/{id}/cancel (visits), refunds consumer down then up -> GET /visits/{id}/refunds (refunds)
+deployed-cancel-visit-refund | DeployedJourneyTests.Story_AJourneyOnTheTestEnvironment_CancelsAVisit_AndReadsTheRefundFromTheOtherService | POST /visits/{id}/cancel (visits) -> GET /visits/{id}/refunds (refunds)

@@ -127,6 +127,151 @@ a 500 at night shows the call and its answer and no token, secret fields are mas
 body is cut, overlapping calls each keep a whole line, and on a slim image the time is UTC and the numbers
 invariant.
 
+## On a deployed test environment
+
+After a deploy, the same journeys run against the environment itself: the services' own URLs, not a
+gateway in front of them, so a write in one service is read back through the other service's API on that
+environment. A few per service: its health, a read, and a write that takes itself back. Test accounts
+only, never production, and one person running a service's journeys at a time on a shared environment.
+
+Where a journey may go comes from the shell, never from the repo, and is refused before the first call
+when anything is missing, a host isn't on the list, or a name or host says production (a broad host
+pattern or yesterday's shell can both point there by mistake):
+
+```bash
+export JOURNEY_ENV=dev JOURNEY_HOSTS='*.dev.example.test'
+export JOURNEY_URL_VISITS=https://visits.dev.example.test JOURNEY_URL_REFUNDS=https://refunds.dev.example.test
+export JOURNEY_TOKEN_PATIENT=...   # the test account's token, from wherever the team keeps it; never committed
+dotnet test --filter "Journey=Deployed"
+```
+
+A service's deployed journeys carry `[Trait("Journey", "Deployed")]`, so its pipeline's own run leaves them
+out (`--filter "Journey!=Deployed"`): they need the environment, and run from a machine that reaches it.
+
+<!-- sample: tests/SkillSamples.Tests/CrossService/JourneyTarget.cs -->
+```csharp
+public sealed class JourneyTarget
+{
+    private static readonly HashSet<string> ProductionWords = new(StringComparer.OrdinalIgnoreCase) { "prod", "production", "prd", "live" };
+    private static readonly char[] WordBreaks = ['.', '-', '_', ' '];
+
+    private readonly Dictionary<string, Uri> _urls;
+
+    private JourneyTarget(string environment, Dictionary<string, Uri> urls)
+    {
+        Environment = environment;
+        _urls = urls;
+    }
+
+    public string Environment { get; }
+
+    public static JourneyTarget FromEnvironment(Func<string, string?> read, params string[] services)
+    {
+        var environment = read("JOURNEY_ENV")?.Trim();
+        if (string.IsNullOrWhiteSpace(environment))
+        {
+            throw new InvalidOperationException("JOURNEY_ENV is not set: name the test environment (dev, qa) the journey runs on.");
+        }
+
+        if (NamesProduction(environment))
+        {
+            throw new InvalidOperationException($"JOURNEY_ENV '{environment}' names production: journeys run on a test environment only.");
+        }
+
+        var hosts = (read("JOURNEY_HOSTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (hosts.Length == 0)
+        {
+            throw new InvalidOperationException("JOURNEY_HOSTS is not set: list the hosts this environment's services answer on.");
+        }
+
+        var urls = new Dictionary<string, Uri>(StringComparer.OrdinalIgnoreCase);
+        foreach (var service in services)
+        {
+            var variable = "JOURNEY_URL_" + service.ToUpperInvariant().Replace('-', '_');
+            if (!Uri.TryCreate(read(variable), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+            {
+                throw new InvalidOperationException($"{variable} is not an http or https URL: set it to the {service} service's address on {environment}.");
+            }
+
+            // A host on the list can still be production by mistake (a broad pattern, yesterday's shell).
+            if (NamesProduction(url.Host))
+            {
+                throw new InvalidOperationException($"{service}: {url.Host} names production: journeys run on a test environment only.");
+            }
+
+            if (!hosts.Any(allowed => Allows(allowed, url.Host)))
+            {
+                throw new InvalidOperationException($"{service}: {url.Host} is not in JOURNEY_HOSTS ({string.Join(", ", hosts)}).");
+            }
+
+            urls[service] = url;
+        }
+
+        return new JourneyTarget(environment, urls);
+    }
+```
+
+Each service gets a named client with a timeout and the evidence handler (`AddHttpMessageHandler`), and
+signs in as a `JourneyAccount` (`JOURNEY_TOKEN_<ACCOUNT>`, sent as a bearer token, never printed). What the
+journey writes it registers to take back as soon as it is written, and the test class takes it all back in
+its `DisposeAsync`, newest first, even when the journey went red; whatever couldn't be taken back is named
+in the run's failure, so nobody finds it on Dev next week. Taking back counts "already gone" as done:
+
+<!-- sample: tests/SkillSamples.Tests/CrossService/JourneyCleanup.cs -->
+```csharp
+public sealed class JourneyCleanup(TimeSpan? perUndo = null) : IAsyncDisposable
+{
+    private readonly TimeSpan _limit = perUndo ?? TimeSpan.FromSeconds(30);
+    private readonly Stack<(string What, Func<CancellationToken, Task> Undo)> _undos = new();
+    private bool _disposed;
+
+    public void Add(string what, Func<CancellationToken, Task> undo)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _undos.Push((what, undo));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        var left = new List<string>();
+        while (_undos.TryPop(out var step))
+        {
+            using var limit = new CancellationTokenSource(_limit);
+            try
+            {
+                await step.Undo(limit.Token);
+            }
+            catch (OperationCanceledException) when (limit.IsCancellationRequested)
+            {
+                left.Add($"{step.What}: no answer within {_limit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s");
+            }
+            catch (Exception problem)
+            {
+                left.Add($"{step.What}: {problem.Message}");
+            }
+        }
+
+        if (left.Count > 0)
+        {
+            throw new InvalidOperationException("Left on the environment, take it back by hand: " + string.Join("; ", left));
+        }
+    }
+}
+```
+
+`DeployedJourneyTests` runs the two sample services on real ports, the way a deployed environment has
+them, and holds this to its word: the journey reaches each service only through its own URL and reads the
+refund back from the other service; a journey that goes red right after booking still leaves the visit
+cancelled; a shell pointed at a production host refuses before any call; and on a slim image the guard
+decides the same. A deployed journey's evidence holds what that environment answered, so it is kept only
+for test data.
+
 ## Browser journeys
 
 Playwright only for a web screen the team owns (a portal, a dashboard) when the story changes that screen;
