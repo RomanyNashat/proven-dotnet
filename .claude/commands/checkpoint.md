@@ -27,6 +27,9 @@ writes what `/wake-up` reads.
 4. **Current task**: What was being worked on and what's next
 5. **Open questions**: Any unresolved issues or blockers
 
+Nothing the developer wrapped in `<private>…</private>` goes into the checkpoint or the journal, not even
+summarized; the journal hook removes a marked span that slips in.
+
 ### Before saving — three things, in this order
 
 1. **Flush the journal.** The distilled entry for the current stretch of work may not be written yet

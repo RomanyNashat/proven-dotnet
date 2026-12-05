@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.112 — a private marker the journal never keeps
+- Text the developer wraps in `<private>…</private>` never reaches the journal: the hook writes
+  `[private]` in its place, in the prompt it captures and in `journal.md` on the next reply. In a prompt an
+  unclosed marker hides the rest; in the journal files only a closed pair does, so a mention of the marker
+  can't wipe the entries after it. `/checkpoint` keeps it out too.
+- `journal.py` gets its first tests: the marker, its unclosed and mentioned forms, the existing masks, a
+  folder outside git, and a Windows journal (BOM, CRLF).
+- `core.md`'s journal paragraph says so, within the always-loaded budget.
+
 ## 0.3.111 — the writing tells, checked
 - `simplicity` §5 adds the tells it missed: a punchy closer, a saying that sounds deep, the same opening
   sentence after sentence, a tail ending in -ing, "serves as" for "is", nobody doing it, hyphenated

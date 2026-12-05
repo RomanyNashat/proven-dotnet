@@ -27,6 +27,10 @@ mobile number, a connection string). The prompt is masked before it is written, 
 on each reply both journal files are masked in place, only when something
 matches (so entries from before masking existed are cleaned too). Long digit runs, emails, secret values after password=/token=/… and bearer
 tokens/JWTs. A net, not a guarantee: names and free-text details are not caught.
+
+What the developer marks private never lands at all: text between <private> and </private> becomes
+[private]. In a prompt an unclosed <private> hides the rest of it; in the journal files only a closed pair
+does, so a mention of the marker can't wipe what follows.
 """
 
 import json
@@ -48,10 +52,15 @@ BEARER = re.compile(r'(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}')
 JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}')
 EMAIL = re.compile(r'\b[\w.+-]+@[\w-]+\.[\w.-]+\b')
 LONG_NUMBER = re.compile(r'\+?\b\d{9,}\b')
+PRIVATE = re.compile(r'(?is)<private>.*?</private>')
+PRIVATE_TO_END = re.compile(r'(?is)<private>.*\Z')
 
 
-def mask(text):
+def mask(text, unclosed_private=False):
     """Replace values that must never sit in a journal. Idempotent."""
+    text = PRIVATE.sub('[private]', text)
+    if unclosed_private:
+        text = PRIVATE_TO_END.sub('[private]', text)
     text = SECRET_VALUE.sub(lambda m: m.group(1) + m.group(2) + '[secret]', text)
     text = BEARER.sub('Bearer [token]', text)
     text = JWT.sub('[token]', text)
@@ -188,7 +197,7 @@ def main():
     rotate_if_large(raw_path)
 
     if mode == 'prompt':
-        prompt = mask(' '.join((data.get('prompt') or '').split()))
+        prompt = mask(' '.join((data.get('prompt') or '').split()), unclosed_private=True)
         if not prompt:
             return
         if len(prompt) > MAX_PROMPT_CHARS:

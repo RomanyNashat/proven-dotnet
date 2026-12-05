@@ -120,8 +120,8 @@ changes; a task that only produced a plan is titled "Plan: …". Skip it for a o
 After a substantive turn, append one short entry to `.claude/journal.md` in the working repo (kept
 git-ignored), under `## <date> — <topic>`. The test is **"useful three weeks from now"**: the ask, files
 changed, **decisions and why**, what was rejected and why, errors and their fixes, what is still open.
-No pleasantries, restated code or what the repo already shows; skip trivial turns. Never personal data,
-secrets or credentials.
+No pleasantries; skip trivial turns. Never personal data or secrets; text the developer wraps in
+`<private>…</private>` stays out.
 
 ## Compact policy
 

@@ -80,6 +80,8 @@ jobs:
         run: python -m unittest discover tests/securityscan -v
       - name: Writing tells (tells_check.py)
         run: python -m unittest discover tests/tells -v
+      - name: The journal and the private marker (journal.py)
+        run: python -m unittest discover tests/journal -v
       - name: Meeting notes (meeting_check.py)
         run: python -m unittest discover tests/meetings -v
       - name: Story flow (ledger.py, next_step.py)
