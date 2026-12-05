@@ -141,3 +141,8 @@ rules/coding-style.md	TODO comments must include an issue number
 rules/aspnetcore-rules.md	Middleware Order
 rules/aspnetcore-rules.md	No `IActionResult` in Minimal APIs
 rules/security.md	keep Claude's file tools off `.env` files and the user-secrets folder
+core.md	One place for what Claude settles alone, asks first, or never does
+core.md	**Asks first:**
+core.md	turn a check off to get green
+rules/agents.md	A story runs through `story-flow`
+rules/git-workflow.md	(`core.md`, Who decides)

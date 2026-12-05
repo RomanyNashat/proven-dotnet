@@ -48,14 +48,14 @@ jobs:
       matrix:
         include:
           - group: sql
-            title: PostgreSQL, SQL Server, RabbitMQ
-            services: pg mssql rabbitmq
+            title: PostgreSQL, SQL Server, RabbitMQ, Kafka
+            services: pg mssql rabbitmq kafka
           - group: other
             title: MongoDB, Redis, Kafka, nginx, NATS, RabbitMQ, in-process
             services: mongo redis kafka nginx nats rabbitmq
     env:
       SERVICES: ${{ matrix.services }}
-      SQL_NAMESPACES: Auth AuthServer AzureDeployment Cap Compliance CronJobs DapperReads Ddd EfCore EfOutbox Integration Jobs Localization MsSql Postgres Scheduling Secrets Workers
+      SQL_NAMESPACES: Auth AuthServer AzureDeployment Cap Compliance CronJobs CrossService DapperReads Ddd EfCore EfOutbox Integration Jobs Localization MsSql Postgres Scheduling Secrets Workers
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
