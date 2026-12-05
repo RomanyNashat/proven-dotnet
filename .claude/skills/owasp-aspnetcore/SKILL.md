@@ -281,3 +281,27 @@ public sealed record InsurancePayment(string PolicyNumber) : PaymentMethod;
 - [ ] Zero vulnerable packages; package source mapping for internal packages (`zero-vulns`)
 - [ ] Security events logged without tokens or patient data (`observability`, `pii-masking`)
 - [ ] Every failure path refuses: no `catch` that lets a request through
+
+## 9. A scan's record: found, disproved, looked at
+
+A finding is a claim about someone crossing a line, so it names all of it or it is a worry, not a
+finding: **who** (the caller with less trust: anonymous, another patient, a user without the role),
+**input** (what they send or do), **guard** (the check that should stop them), **crossed** (the line it
+crosses), **harm** (what they get or break) and **where** (file:line). A missing best practice with no one
+who gains from it is a note, not a finding.
+
+Each claim then goes to a reviewer that didn't make it, asked to break it. Three verdicts:
+- **confirmed:** the verifier saw it (what it saw is written down), with a severity;
+- **needs-check:** the code can't settle it (a gateway rule, a production setting); it names the one fact
+  that would, and has no severity until settled;
+- **rejected:** something stops it, cited by file:line. It stays in the record so the next scan doesn't
+  raise it again while that file is unchanged.
+
+Beside the findings, the scan records what it looked at: each surface (an endpoint, a consumer, a job,
+the configuration, the packages) with its files and category, checked with its evidence, not checked with
+the reason, or out of scope. "Nothing found" is said only of checked units. The next scan starts from the
+last one: units whose files changed are checked again, the rest carried.
+
+`scripts/scan_record.py` checks the two files (`findings.json`, `coverage.json`), carries them to the next
+scan and writes the report. `/security-scan` runs it.
+

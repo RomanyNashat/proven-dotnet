@@ -3,6 +3,22 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.108 — a security scan that says what it checked and what it disproved
+- **The finding gate:** a security finding names who (the caller with less trust), what they send, the
+  guard that should stop them, the line it crosses, what they get, and file:line. Without all six it's a
+  note (`security-reviewer`, `owasp-aspnetcore` §9).
+- **Each claim goes to a reviewer that didn't make it,** asked to break it: `confirmed` with what it saw
+  and a severity, `rejected` with what stops it, or `needs-check` with the one fact the code can't show,
+  and no severity until that's settled.
+- **The scan records what it looked at:** each surface with its files and category, checked with
+  evidence, not checked with the reason, or out of scope. The report says "no finding" only of what was
+  checked and lists the rest.
+- **The next scan starts from the last:** `scan_record.py carry` keeps untouched checked units and
+  findings, rechecks units on changed files, and sends changed or open findings back to the verifier. A
+  rejected claim on an untouched file stays rejected.
+- `scripts/scan_record.py` (`check`, `carry`, `report`) with story tests (a rejected IDOR, a scan that ran
+  out of time on payments, the next scan after a change) and Windows-file production tests.
+
 ## 0.3.107 — every gate's tests can fail
 - Tests that kill the surviving mutants of the other six gates, so each is now at 100%: ledger 76%,
   next_step 68%, tdd-gate 76%, story_check 68%, scope_check 76%, plan_check 88%. Equivalent mutants are
