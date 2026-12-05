@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.113 — rules that change nothing, and patterns kept as prose
+- `/improve` (`retrospective` §6) looks for rule lines that change nothing (what Claude does anyway, what
+  a check already refuses, nothing a session can act on) and for fixed patterns kept as prose (a banned
+  API, a file location, a header name, a version range), which belong in a check. Rule lines are for
+  judgement.
+- `/lessons`: a fixed pattern is never a reason for Form `rule`; it is a `check`.
+
 ## 0.3.112 — a private marker the journal never keeps
 - Text the developer wraps in `<private>…</private>` never reaches the journal: the hook writes
   `[private]` in its place, in the prompt it captures and in `journal.md` on the next reply. In a prompt an

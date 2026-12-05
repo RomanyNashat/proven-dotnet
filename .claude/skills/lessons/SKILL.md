@@ -114,7 +114,8 @@ fails on it, a rule that already says it, a skill sample that already does it ri
 dropped, with `Shown by:` naming the file and line. Writing it again adds a second place to keep in step.
 
 For `rule` or `prose`, `Why not a test:` says what no test or check can see. "It was quicker" is not a
-reason.
+reason, and neither is a fixed pattern (a banned call, a file location, a header name, a version): a
+pattern is a `check`. A rule is for judgement only.
 
 **`Harness change` names a real file:** a command (`commands/handover.md`), an agent, a skill
 (`skills/<name>/SKILL.md`, usually its `## Gotchas` section), a rule, `CLAUDE.md`, or a script. If it's

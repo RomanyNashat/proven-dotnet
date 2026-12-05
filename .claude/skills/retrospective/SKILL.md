@@ -65,6 +65,18 @@ calls. It reads only and prints names and counts, never what a session said. A s
 a finding (merge it, describe it better, or move it into the one repo that needs it); one that is used
 often but rewritten each time is another.
 
+**6. Rules that change nothing, and rules a check could hold.**
+Every line in `core.md` and `rules/` is read in every session, so each one has to change what a session
+does:
+- **A no-op:** it restates what Claude does anyway, says what a check already refuses (the line and the
+  check both exist), or gives nothing a session can act on ("write clean code"). Propose removing it; if
+  it carries a reason worth keeping, move it to the skill that does the work.
+- **A fixed pattern kept as prose:** a banned API, a file location, a header name, a version range. A
+  pattern belongs to a check (a `known-traps` rule, a content check, a hook, an analyzer) that can't be
+  forgotten. Propose the check, and drop the line once the check exists. Rule lines are for judgement:
+  which of two good options this team picks, how to ask the DBA.
+The same test sorts a `/lessons` item's Form: a lesson about a fixed pattern is a `check`, not a `rule`.
+
 ## How it reports — one fix at a time (plan-first)
 
 1. **Scan** everything above (read-only) and build a **prioritized findings list**: each finding is
