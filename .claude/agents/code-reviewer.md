@@ -32,7 +32,7 @@ choice is the bar: review against it and don't ask for both.
 - Check naming consistency (PascalCase methods, _camelCase fields, Async suffix)
 - The service's own shape (`rules/architecture.md`): in a four-layer service, the layer dependencies (Domain → App → Infra → API); in a one-project service, no repository or `IUnitOfWork` over the `DbContext`, and no request to split it into layers
 - Ensure code is testable (injectable dependencies, no static state, no hidden side effects)
-- Review the tests in the change too: each one must be able to fail. Check them against the table in `testing-tdd` ("Reviewing a test"): no assertion, asserting every call, logic in the test, real clock, shared state, setups never reached, `Throws<Exception>`
+- Review the tests in the change too: each one must be able to fail. Check them against the table in `testing-tdd` ("Reviewing a test"): no assertion, asserting every call, logic in the test, an expected value taken from the code under test (its mapper, formula or constant), real clock, shared state, setups never reached, `Throws<Exception>`
 - **Given a diff** (`/full-review --diff`): report only flaws the change wrote, reaches or breaks, and say which on every finding; count the rest in one line, unlisted. A fix may note that it also closes an old flaw, never ask for it. Line numbers come from the file, not the diff.
 
 ## Review Checklist

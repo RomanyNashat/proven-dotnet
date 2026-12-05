@@ -62,7 +62,8 @@ by the person it grades proves less.
    every edge case as an `EC` line in `story.md` (`EC1: AC2, boundary: ...`), so it is traced on its own.
 5. Write them as tests in the project's own style (`testing-tdd`, `testing-integration`), each
    `MethodName_Scenario_ExpectedBehavior` with its AC trait. Every high risk gets a story test, written as
-   Given / When / Then.
+   Given / When / Then. Expected values come from the story or a worked example, never from the code under
+   test: a test that asks the code for its own answer agrees with every bug in it.
 6. Run them and confirm they fail. Then run
    `python ~/.claude/skills/test-design/scripts/trace_matrix.py story.md <test folder> --require-all`;
    every criterion and every edge case must be covered.

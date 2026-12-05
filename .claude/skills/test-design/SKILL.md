@@ -213,6 +213,10 @@ in the sample, computing the visit's day in UTC instead of Riyadh fails the stor
 Allowed". Put the code back before going on. `mutation-testing` does this for every line a change
 touched, with Stryker.NET.
 
+Expected values come from the story or a worked example, never from the code under test: a test that
+asks the same fee calculator for its expected fee agrees with every bug in it, and mutation testing scores
+it as strong because a mutant changes both sides.
+
 ## 7. Trace every criterion to a test that passed
 
 ```bash

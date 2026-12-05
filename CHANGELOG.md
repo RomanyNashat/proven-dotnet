@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.110 — a test that asks the code for its own answer
+- A new row in `testing-tdd`'s "Reviewing a test": the expected value taken from the code under test (its
+  mapper, formula, helper or constant, or an approved file nobody checked). A wrong rule is wrong on both
+  sides, and mutation testing scores the test as strong because a mutant changes both sides at once.
+  Expected values come from the story, a worked example or a known-good record.
+- `test-design` §6, `qa-engineer` and `code-reviewer` say the same.
+
 ## 0.3.109 — a bug is chased with a red command, predictions and probes that come out
 - **A red command before any theory** (`tdd-guide`, `build-error-resolver`): one command that goes red on
   the reported symptom, run and shown; no theory or fix before it, and a plain "couldn't reach it, tried
