@@ -41,7 +41,8 @@ by the person it grades proves less.
 - **Every story with behaviour gets at least one end-to-end journey** (`testing-integration` §3): the
   write through the API and the result read back through the endpoint that returns it, as a client would.
   A unit test with mocks proves logic; it doesn't prove the story. When the story has a contract
-  (`api-contract-evolution`, Contract first), the journeys call its endpoints exactly as drawn.
+  (`api-contract-evolution`, Contract first), the journeys call its endpoints exactly as drawn. Add each
+  journey's line to `tests/journeys.txt` (`testing-integration`, `references/journeys.md`).
 
 ## Process (the `test-design` skill, preloaded)
 0. If there is a story and it hasn't been checked, check it first (`story-check`). A NOT READY story goes

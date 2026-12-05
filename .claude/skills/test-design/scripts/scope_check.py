@@ -27,7 +27,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: sys.path order: the folder is searched either way
 from changed_members import TYPE, changed, is_test_file, members  # noqa: E402
 
 LINE = re.compile(r"^\s*[-*]\s+(?P<file>\S+)\s+(?P<member>~?\w+)\s*:\s*(?P<reason>.*?)\s*$")
@@ -124,7 +124,7 @@ def check(scope: Path, story: list[Path], repo: Path, since: str, style: str = "
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     sub = p.add_subparsers(dest="action", required=True)
     for name in ("list", "check"):
         s = sub.add_parser(name)

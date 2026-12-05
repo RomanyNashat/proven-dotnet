@@ -133,3 +133,5 @@ story-flow	let's work on story PROJ-123 from the start, run it through prepare b
 story-flow	where was I on this story, which task is next
 healthcare-compliance	map where this service keeps and sends patient data: tables, logs, cache, topics
 api-contract-evolution	draw the endpoints and their requests and responses before we write the code, so the web and mobile teams can start
+tool-evaluation	should we start using this MCP server? try it on our repo against what we use today and tell me if it's worth it
+tool-evaluation	is this CLI package safe to install and does it actually beat our current tool, with the cost

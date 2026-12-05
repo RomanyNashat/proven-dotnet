@@ -81,6 +81,7 @@ public sealed class CrossServiceTests(CrossServiceFixture databases) : IClassFix
     private readonly List<WebApplication> _apps = [];
     private string _topic = "";
     private string _group = "";
+    private string? _journey;
 
     public async Task InitializeAsync()
     {
@@ -101,6 +102,7 @@ public sealed class CrossServiceTests(CrossServiceFixture databases) : IClassFix
     [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
     public async Task Story_APatientCancelsAVisit_TheRefundsServiceShowsTheRefund()
     {
+        _journey = "cancel-visit-refund";
         // Given the visits service and the refunds service, each with its own database
         var visits = await StartAsync(VisitsService.Build(databases.VisitsDb, CrossServiceFixture.Kafka, _topic));
         var refunds = await StartAsync(Refunds(consume: true));
@@ -118,6 +120,7 @@ public sealed class CrossServiceTests(CrossServiceFixture databases) : IClassFix
     [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
     public async Task Story_TheRefundsConsumerIsDownWhenAVisitIsCancelled_ItComesBack_AndRefundsOnce()
     {
+        _journey = "refund-after-consumer-outage";
         // Given the refunds service's API is up but its consumer isn't
         var visits = await StartAsync(VisitsService.Build(databases.VisitsDb, CrossServiceFixture.Kafka, _topic));
         var refundsApi = await StartAsync(Refunds(consume: false));
@@ -178,21 +181,32 @@ public sealed class CrossServiceTests(CrossServiceFixture databases) : IClassFix
         return app;
     }
 
-    private static async Task<VisitView> BookAsync(WebApplication visits, decimal fee)
+    private async Task<VisitView> BookAsync(WebApplication visits, decimal fee)
     {
         using var response = await Call(visits, HttpMethod.Post, "/visits", new BookVisit(fee));
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<VisitView>())!;
     }
 
-    private static async Task<HttpResponseMessage> Call(WebApplication app, HttpMethod method, string path, object? body = null, int patient = Patient)
+    private async Task<HttpResponseMessage> Call(WebApplication app, HttpMethod method, string path, object? body = null, int patient = Patient)
     {
         using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
         request.Headers.Add(TestAuthHandler.UserHeader, patient.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return await app.GetTestClient().SendAsync(request);
+        if (_journey is null)
+        {
+            return await app.GetTestClient().SendAsync(request);
+        }
+
+        // A named journey keeps its calls as evidence (journeys.txt names it). The client wraps the test
+        // server's handler, as WebApplicationFactory.CreateDefaultClient does.
+        using var client = new HttpClient(new JourneyEvidence(JourneyEvidence.FileFor(_journey), TimeProvider.System)
+        {
+            InnerHandler = app.GetTestServer().CreateHandler(),
+        }) { BaseAddress = new Uri("http://localhost") };
+        return await client.SendAsync(request);
     }
 
-    private static async Task<List<RefundView>> RefundsOf(WebApplication refunds, int visitId, int patient = Patient)
+    private async Task<List<RefundView>> RefundsOf(WebApplication refunds, int visitId, int patient = Patient)
     {
         using var response = await Call(refunds, HttpMethod.Get, $"/visits/{visitId}/refunds", patient: patient);
         response.EnsureSuccessStatusCode();
@@ -200,7 +214,7 @@ public sealed class CrossServiceTests(CrossServiceFixture databases) : IClassFix
     }
 
     // A later effect is polled through the API to a deadline, never slept on.
-    private static async Task<List<RefundView>> PollAsync(WebApplication refunds, int visitId, int count)
+    private async Task<List<RefundView>> PollAsync(WebApplication refunds, int visitId, int count)
     {
         var until = DateTimeOffset.UtcNow + Deadline;
         while (true)

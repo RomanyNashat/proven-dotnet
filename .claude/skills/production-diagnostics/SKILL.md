@@ -20,6 +20,10 @@ symptom into evidence and a fix.
 So the job is mostly: **make the service tell you enough in its logs**, then read them well. If your team
 has direct access to pods and a metrics backend, the same steps apply with fewer hops.
 
+**While it's happening** (a severity set, people waiting for news), keep the incident with
+`scripts/incident.py`: a live timeline, one hypothesis at a time boxed to 15 minutes, the update due by
+severity, drafts never sent. Read `references/incident.md`.
+
 ## 1. What Claude may and may not read
 
 | OK to paste or analyze | Never |

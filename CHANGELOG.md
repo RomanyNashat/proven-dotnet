@@ -3,6 +3,53 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.107 — every gate's tests can fail
+- Tests that kill the surviving mutants of the other six gates, so each is now at 100%: ledger 76%,
+  next_step 68%, tdd-gate 76%, story_check 68%, scope_check 76%, plan_check 88%. Equivalent mutants are
+  marked `# no-mutate:` with the reason (help text, a JSON that parses the same, a default no path reads).
+- What the new tests pin down: a ledger written from a subfolder lands at the repo root; a key with a slash is
+  refused; an answer to an unknown question says how; review to done reopens nothing; a verdict from
+  before the last decision doesn't count; an agent's run that found no tests doesn't count as green; the
+  known list is written only before the first edit; the story and task-list gates find the repo from a
+  subfolder; a broken checkpoint module never blocks the turn.
+- `tdd-gate.py`'s default states are one key per line, so the keys no path reads are marked alone.
+
+## 0.3.106 — an incident kept while it runs
+- **`production-diagnostics/scripts/incident.py`:** one folder per incident with its state and
+  `events.csv` (time, what, source), the timeline a postmortem reads beside the log exports. `start` sets
+  the severity and the update cadence (1: 30 minutes, 2: 60, 3: 120, 4: none); `note` adds what no log
+  shows (`--at` for something learned late; the file stays in time order); `try` boxes one hypothesis at a time to 15 minutes and `result` closes it with its evidence;
+  `status` says what is open, what has run past its box and whether an update is late; `update` drafts the
+  news for the people waiting (never sent); `close` needs the fix and every hypothesis settled.
+- Times stored in UTC, shown at a fixed offset (no tzdata needed); long digit runs and emails masked
+  before anything is written. `references/incident.md` holds the rules; the skill points at it.
+
+## 0.3.105 — a tool trial with the bar written first
+- **`tool-evaluation`, a new skill,** for "should we adopt this tool?" (a CLI, an MCP server, a plugin):
+  where it runs and what it sends (a tool that installs hooks or edits `~/.claude` is stopped before the
+  trial), the package checked against the project (name letter for letter, the same repository, a release
+  tag, a week old, the licence), a trial on a real repo against today's way with the questions, the answer
+  key and the bar written before any arm runs, the full cost, and a report with an ADR.
+- **`scripts/trial_score.py`** scores `results.csv` against `bar.txt`: a table per arm and question type,
+  each rule (must win, no worse, a token or time ratio) with PASS or FAIL, and ADOPT or DON'T ADOPT. It
+  refuses an arm that skipped a question, a question with two types, and a bar committed after the results.
+- `problem-analysis` points at it for a tool question; a library or a design stays a weighted trade-off.
+
+## 0.3.104 — journeys named, quarantined with an end, kept as evidence
+- **`tests/journeys.txt`, one per service:** each end-to-end journey on one line: its name, its test, what
+  it writes and where the result is read back (a `GET`, or `db:` with the reason no endpoint shows it).
+  `qa-engineer` adds the story's line; `testing-integration/scripts/journeys.py check` fails on a test that
+  was renamed or removed, a name or test listed twice, a result read back through a write.
+- **A flaky journey is quarantined there, not skipped:** with the cause it suspects, its issue and the day.
+  `journeys.py filter` leaves it out of the gate and `--quarantined` runs it in a step that doesn't fail the
+  build. After 14 days `check` fails until the cause is fixed or the journey is taken out.
+- **Each run keeps its evidence:** `JourneyEvidence`, a `DelegatingHandler` on the journey's client, writes
+  one JSON line per call (time, method, URL, headers, bodies, status, milliseconds) with credential headers
+  and secret JSON fields masked and bodies cut at 4 KB. The cross-service sample's two journeys write theirs,
+  and CI keeps the folder as an artifact. Tested: a 500 at night shows the call and no token, masking at any
+  depth, the cut, overlapping calls, and a slim image (UTC, invariant numbers).
+- Playwright only for a web screen the team owns, never for the mobile app (`references/journeys.md`).
+
 ## 0.3.103 — one journey across two services
 - **`testing-integration`, `references/across-services.md`:** when a story's effect lands in another
   service, both services are hosted in-process with their own PostgreSQL databases, joined only by a Kafka

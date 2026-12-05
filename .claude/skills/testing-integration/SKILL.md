@@ -252,6 +252,10 @@ with `Task.Delay`.
 in-process with their own databases, write through one API and poll the other's: read
 `references/across-services.md` (tested against Kafka and PostgreSQL, with the consumer-down story).
 
+**Journeys, quarantine, evidence.** Each journey is named in the service's `tests/journeys.txt`
+(`scripts/journeys.py check`), a flaky one is quarantined there with its cause, issue and date for at most
+14 days, and each run keeps its calls as masked evidence: `references/journeys.md`.
+
 ## 4. Test data
 
 - **Create data the way the app does**: through the API, or through the domain and the `DbContext`.

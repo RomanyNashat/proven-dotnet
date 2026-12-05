@@ -162,7 +162,7 @@ def render(items: list[dict]) -> str:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     p.add_argument("report", type=Path)
     p.add_argument("--story", type=Path, required=True)
     p.add_argument("--repo", type=Path, default=Path("."))
@@ -173,7 +173,7 @@ def main(argv=None) -> int:
     problems, items = check(report, a.story.read_text(encoding="utf-8-sig"), a.repo, team_items(a.items))
     if a.json:
         print(json.dumps({"problems": problems, "ready": not problems and not any(i.get("verdict") == "gap" for i in items)},
-                         indent=2, ensure_ascii=False))
+                         indent=2, ensure_ascii=False))  # no-mutate: the same JSON once parsed
     elif problems:
         print("The story check isn't ready to show:")
         print("\n".join(f"- {x}" for x in problems))

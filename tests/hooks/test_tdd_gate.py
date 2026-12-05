@@ -730,3 +730,261 @@ class StoryGate(unittest.TestCase):
     def test_an_answer_that_hands_nothing_over_is_not_held(self):
         self.built()
         self.assertEqual(0, self.s.done_after("T1 is green; QA checks it next.").returncode)
+
+
+class Edges(unittest.TestCase):
+    """Each fails if one comparison, default or exit code in tdd-gate.py changes."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="tdd gate edges ")
+        self.repo = os.path.join(self.folder, "visits-service")
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.repo, check=True)
+        with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as f:
+            f.write("visits\n")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "start"],
+                       cwd=self.repo, check=True)
+        self.s = ReviewedSession(self.folder, cwd=self.repo)
+        self.code = os.path.join(self.repo, "src", "Visits.Application", "CancelVisit.cs")
+        self.known = os.path.join(self.repo, ".claude", "known-failing-tests.txt")
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def raw(self, mode, text):
+        env = dict(os.environ, PROVEN_TDD_GATE_DIR=self.folder)
+        return subprocess.run([sys.executable, GATE, *([mode] if mode is not None else [])], input=text,
+                              capture_output=True, text=True, encoding="utf-8", env=env)
+
+    def answer_rows(self, *rows):
+        path = os.path.join(self.folder, "transcript.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r) for r in rows))
+        return self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+
+    @staticmethod
+    def said(text):
+        return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+    # State and modes
+
+    def test_a_state_folder_that_doesnt_exist_yet_is_made(self):
+        env = dict(os.environ, PROVEN_TDD_GATE_DIR=os.path.join(self.folder, "a", "b"))
+        done = subprocess.run([sys.executable, GATE, "post"], input=json.dumps({"session_id": "x", "tool_name": "Read"}),
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_pre_lets_any_other_tool_through(self):
+        done = self.s.send("pre", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
+        self.assertEqual(0, done.returncode)
+
+    def test_post_always_exits_zero(self):
+        self.assertEqual(0, self.s.test_run(FAILED, failed=True).returncode)
+
+    def test_no_mode_is_an_error_and_an_unknown_one_is_let_through(self):
+        self.assertEqual(2, self.raw(None, "{}").returncode)
+        self.assertEqual(0, self.raw("later", "{}").returncode)
+
+    # The known list, written only before any change
+
+    def test_a_filtered_baseline_adds_its_failures_and_says_so_in_the_failures_event(self):
+        out = self.s.test_run(OLD_RED, failed=True)
+        self.assertTrue(os.path.exists(self.known))
+        said = json.loads(out.stdout)["hookSpecificOutput"]
+        self.assertEqual("PostToolUseFailure", said["hookEventName"])
+        self.assertIn("Added to", said["additionalContext"])
+
+    def test_a_red_run_after_an_edit_never_writes_the_known_list(self):
+        self.s.edit(self.code)
+        self.s.test_run(OLD_RED, failed=True)
+        self.assertFalse(os.path.exists(self.known))
+
+    def test_a_reviewer_run_before_the_tests_doesnt_make_the_red_run_new(self):
+        self.s.reviewed()
+        self.s.test_run(OLD_RED, failed=True)
+        self.assertTrue(os.path.exists(self.known), "a reviewer writes no tests, so the run is still a baseline")
+
+    # Naming the failures
+
+    def test_six_failures_name_five_and_count_the_rest(self):
+        six = "".join(f"Failed Visits.Tests.SlotTests.Case{n} [1 ms]\n" for n in range(1, 7)) + "Failed!  - Failed:     6"
+        self.s.edit(self.code)
+        self.s.test_run(six, failed=True)
+        held = self.s.done()
+        self.assertIn("Case5, and 1 more", held.stderr)
+        self.assertNotIn("Case6", held.stderr)
+
+    def test_six_flaky_tests_name_five_and_count_the_rest(self):
+        six = "".join(f"Failed Visits.Tests.SlotTests.Case{n} [1 ms]\n" for n in range(1, 7)) + "Failed!  - Failed:     6"
+        self.s.edit(self.code)
+        self.s.test_run(six, failed=True)
+        self.s.test_run(PASSED, failed=False)
+        held = self.s.done()
+        self.assertIn("Case5 and 1 more failed, then passed", held.stderr)
+
+    # Runs it reads later
+
+    def test_a_known_failure_read_later_is_still_known(self):
+        with open(self.known, "w", encoding="utf-8") as f:
+            f.write("Visits.Infrastructure.Tests.OutboxTests.Relay_BrokerDown_Retries\n"
+                    "Visits.Infrastructure.Tests.OutboxTests.Relay_TwoPods_OneSends\n")
+        self.s.edit(self.code)
+        path = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"), tool_result(OLD_RED))
+        done = self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_test_files_edit_after_a_green_read_doesnt_undo_it(self):
+        self.s.edit(self.code)
+        test_file = os.path.join(self.repo, "tests", "Visits.Tests", "CancelVisitTests.cs")
+        path = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"),
+                          tool_result(PASSED), tool_use("Edit", file_path=test_file, old_string="a", new_string="b"))
+        done = self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_an_agents_older_red_doesnt_override_a_later_green(self):
+        self.s.edit(self.code)
+        helper = Session(self.folder, agent="e2e1", cwd=self.repo)
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(FAILED, failed=True)
+        self.s.test_run(PASSED, failed=False)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_an_agents_run_that_found_no_tests_doesnt_count(self):
+        helper = Session(self.folder, agent="e2e1", cwd=self.repo)
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(PASSED, failed=False)
+        self.s.edit(self.code)
+        helper.test_run("No test is available in Visits.Tests.dll.", failed=False)
+        self.assertEqual(2, self.s.done().returncode)
+
+    def test_a_flaky_test_the_repo_tracks_doesnt_hold_tdd_guide(self):
+        with open(os.path.join(self.repo, ".claude", "flaky-tests.txt"), "w", encoding="utf-8") as f:
+            f.write("SkillSamples.CancelVisitTests.Cancel_AnHourBefore_FreesTheSlot  # cause: the slot clock\n")
+        agent = Session(self.folder, agent="b78", cwd=self.repo)
+        agent.edit(os.path.join(self.repo, "tests", "Visits.Tests", "CancelVisitTests.cs"), tool="Write")
+        agent.test_run(FAILED, failed=True)
+        agent.edit(self.code)
+        agent.test_run(FAILED, failed=True)
+        agent.test_run(PASSED, failed=False)
+        self.assertEqual(0, agent.stop().returncode)
+
+    # Which turn an answer belongs to
+
+    def test_a_handover_before_the_developers_last_message_isnt_this_turns(self):
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+        typed = {"type": "user", "message": {"role": "user", "content": "thanks, one more thing"}}
+        as_blocks = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "and this"}]}}
+        for prompt in (typed, as_blocks):
+            with self.subTest(prompt=prompt["message"]["content"]):
+                self.assertEqual(0, self.answer_rows(self.said(PUSH), prompt, self.said("Done.")).returncode)
+
+    def test_a_tool_result_doesnt_start_a_new_turn(self):
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+        result = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}}
+        self.assertEqual(2, self.answer_rows(self.said(PUSH), result, self.said("Done.")).returncode)
+
+    def test_only_the_assistants_rows_are_its_answer(self):
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+        other = {"type": "system", "message": {"content": [{"type": "text", "text": PUSH}]}}
+        self.assertEqual(0, self.answer_rows(other, self.said("Done.")).returncode)
+
+    def test_a_handover_with_no_edit_this_session_isnt_held_for_review(self):
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def test_editing_only_tests_needs_no_review(self):
+        self.s.edit(os.path.join(self.repo, "tests", "Visits.Tests", "CancelVisitTests.cs"))
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    # Stories and the task list, from a folder inside the repo
+
+    def ledger(self, *args):
+        done = subprocess.run([sys.executable, LEDGER, "--repo", self.repo, *args], capture_output=True, text=True)
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_the_story_gate_finds_the_repo_from_a_subfolder(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        sub = os.path.join(self.repo, "src")
+        os.makedirs(sub)
+        self.s.cwd = sub
+        self.s.edit(os.path.join(sub, "Visits.Application", "CancelVisit.cs"))
+        self.s.test_run(PASSED, failed=False)
+        self.s.reviewed()
+        held = self.s.done_after(PUSH)
+        self.assertEqual(2, held.returncode)
+        self.assertIn("Story gate", held.stderr)
+
+    def test_the_task_list_gate_finds_the_repo_from_a_subfolder(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        sub = os.path.join(self.repo, "src")
+        os.makedirs(sub)
+        self.s.cwd = sub
+        write = tool_use("Bash", command="python ledger.py step PROJ-123 story-check")
+        held = self.answer_rows({"type": "user", "message": {"role": "user", "content": "go on"}}, write, tool_result("ok"))
+        self.assertIn("Task list", held.stderr)
+
+    def test_a_handover_with_no_folder_at_all_is_let_through(self):
+        s = ReviewedSession(self.folder, cwd="")
+        self.assertEqual(0, s.done_after(PUSH).returncode)
+
+    # The checkpoint before the auto-compact, sent back from the done gate
+
+    def test_a_broken_checkpoint_module_never_blocks(self):
+        hooks = os.path.join(self.folder, "hooks")
+        shutil.copytree(os.path.dirname(GATE), hooks)
+        os.remove(os.path.join(hooks, "compact-checkpoint.py"))
+        env = dict(os.environ, PROVEN_TDD_GATE_DIR=self.folder)
+        done = subprocess.run([sys.executable, os.path.join(hooks, "tdd-gate.py"), "done"],
+                              input=json.dumps({"session_id": "s-9", "hook_event_name": "Stop"}),
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_checkpoint_due_sends_the_done_turn_back_and_the_stop_turn_never(self):
+        hooks = os.path.join(self.folder, "hooks")
+        shutil.copytree(os.path.dirname(GATE), hooks)
+        with open(os.path.join(hooks, "compact-checkpoint.py"), "w", encoding="utf-8") as f:
+            f.write("def stop(event):\n    return 'write the checkpoint'\n")
+        env = dict(os.environ, PROVEN_TDD_GATE_DIR=self.folder)
+        run = lambda mode: subprocess.run([sys.executable, os.path.join(hooks, "tdd-gate.py"), mode],
+                                          input=json.dumps({"session_id": "s-9", "hook_event_name": "Stop"}),
+                                          capture_output=True, text=True, env=env)
+        done = run("done")
+        self.assertEqual((2, "write the checkpoint"), (done.returncode, done.stderr.strip()))
+        self.assertEqual(0, run("stop").returncode)
+
+    def test_a_full_baseline_run_replaces_the_list_instead_of_adding(self):
+        out = self.s.send("post", {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash",
+                                   "tool_input": {"command": "dotnet test"}, "error": "Exit code 1\n" + OLD_RED})
+        self.assertIn("already red here are in", json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_in_a_repo_under_a_folder_named_tests_a_later_edit_still_undoes_a_green_read(self):
+        repo = os.path.join(self.folder, "tests", "visits-service")
+        os.makedirs(repo)
+        s = MainSession(self.folder, cwd=repo)
+        code = os.path.join(repo, "src", "CancelVisit.cs")
+        s.edit(code)
+        path = transcript(self.folder, tool_result(PASSED), tool_use("Edit", file_path=code, old_string="a", new_string="b"))
+        done = s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(2, done.returncode)
+
+    def test_a_green_read_after_a_red_run_ends_the_turn(self):
+        self.s.edit(self.code)
+        self.s.test_run(FAILED, failed=True)
+        path = transcript(self.folder, tool_result("Build succeeded.\n" + PASSED, as_blocks=True))
+        done = self.s.send("done", {"hook_event_name": "Stop", "stop_hook_active": False, "transcript_path": path})
+        self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_ledger_write_before_a_message_in_blocks_isnt_this_turns(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        write = tool_use("Bash", command="python ledger.py step PROJ-123 story-check")
+        typed = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "what next?"}]}}
+        self.assertEqual(0, self.answer_rows(write, tool_result("ok"), typed).returncode)
+
+    def test_a_tool_call_outside_the_assistants_rows_isnt_this_turns(self):
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        other = {"type": "system", "message": {"content": [{"type": "tool_use", "name": "Bash",
+                                                            "input": {"command": "python ledger.py step PROJ-123 story-check"}}]}}
+        self.assertEqual(0, self.answer_rows({"type": "user", "message": {"role": "user", "content": "go"}}, other).returncode)

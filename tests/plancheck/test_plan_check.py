@@ -174,5 +174,23 @@ class PlanCheck(unittest.TestCase):
         self.assertNotIn("Between tasks", done.stdout)
 
 
+class Edges(unittest.TestCase):
+    """Each fails if one boundary in plan_check.py moves."""
+
+    setUp, tearDown, check = PlanCheck.setUp, PlanCheck.tearDown, PlanCheck.check
+
+    def test_a_task_before_the_last_with_no_serves_is_named_not_lent_the_last_ones(self):
+        done = self.check(GOOD.replace("**Serves**: AC4\n", ""))
+        self.assertIn("Task 3 serves no criterion", done.stdout)
+        self.assertIn("\n1. ", done.stdout, "the gaps are numbered from 1")
+
+    def test_a_two_task_plan_needs_the_between_section(self):
+        start, end = GOOD.index("### Task 3"), GOOD.index("## Between tasks")
+        between_end = GOOD.index("## Builds on")
+        plan = GOOD[:start] + GOOD[between_end:]
+        done = self.check(plan, story=None)
+        self.assertIn("no `## Between tasks`", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

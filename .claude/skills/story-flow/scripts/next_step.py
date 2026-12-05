@@ -34,7 +34,7 @@ import sys
 from fnmatch import fnmatch
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: sys.path order: the folder is searched either way
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
 from risk_floor import TEST_PATH, changed_files, find_base, floor  # noqa: E402
 
@@ -162,7 +162,7 @@ def review(data: dict, done: list[str], repo: Path | None = None, base: str | No
                     ["verify-findings"])
     if "qa-scan" not in done:
         return step("run", "criteria and edges proven by tests, mutation on the changed lines", ["qa-scan"])
-    verdicts = [v for v in data["verdicts"] if v["at"] > max((d["at"] for d in data["decisions"]), default=0)]
+    verdicts = [v for v in data["verdicts"] if v["at"] > max((d["at"] for d in data["decisions"]), default=0)]  # no-mutate: a story reaches review through a decision, so the default never applies
     if not verdicts:
         return step("run", "draw the verdict from qa_verdict.py's result and the confirmed findings: "
                     f"`review_verdict.py --qa qa.json --findings findings.json --record {data['key']}`", ["review-verdict"])
@@ -211,7 +211,7 @@ def todos(data: dict, now: dict) -> list[dict]:
     steps = {stage: data["steps"].get(stage, []) for stage in STAGES}
     past = lambda stage: at > STAGES.index(stage)
     wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
-    since = max((d["at"] for d in data["decisions"]), default=0)
+    since = max((d["at"] for d in data["decisions"]), default=0)  # no-mutate: before any decision no verdict exists, so 0 or 1 compare the same
     verdict = any(v["at"] > since for v in data["verdicts"])
     items = [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
     items += [(q["id"], f"{q['id']}: {q['text']}", f"Waiting for the answer to {q['id']}", bool(q["answer"]))
@@ -228,7 +228,7 @@ def todos(data: dict, now: dict) -> list[dict]:
               ("go-build", "Waiting on you: build it?", "Waiting for the go to build", past("prepare")),
               ("planner", "Split into tasks (planner)", "Splitting the story into tasks", bool(data["tasks"]))]
     if now["action"] == "record":
-        items.append(("risk", "Raise the risk to high: the change touches a high-risk path", "Raising the risk", False))
+        items.append(("risk", "Raise the risk to high: the change touches a high-risk path", "Raising the risk", False))  # no-mutate: listed only while it is the step in progress, so the flag is never read
     if data.get("risk_raised") or (data["risk"] == "high" and data["stage"] != "prepare" and not adversary_ran(data)):
         items.append(("abuse", "Abuse cases (adversary): the risk was raised", "Writing the abuse cases",
                       adversary_ran(data)))
@@ -264,7 +264,7 @@ def next_step(repo: Path, key: str, base: str | None = None) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])  # no-mutate: help text
     p.add_argument("key")
     p.add_argument("--repo", default=".")
     p.add_argument("--json", action="store_true")
@@ -275,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.todos:
         print("\n".join(f"[{t['status']}] {t['subject']}" for t in result["todos"]))
     elif a.json:
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps(result, ensure_ascii=False))  # no-mutate: the same JSON once parsed
     else:
         what = {"run": f"run {' and '.join(result['agents'])}" + (" at the same time" if result["parallel"] else "")
                 + (f" on {result['task']}" if result["task"] else ""),
