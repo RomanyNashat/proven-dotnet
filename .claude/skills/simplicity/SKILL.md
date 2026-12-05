@@ -138,6 +138,13 @@ against this list before it goes out. Each line is the tell, what it looks like,
 | A new name each time | "the service", then "the platform", then "the solution", for one thing | One name, used every time. |
 | Nobody in particular said it | "It's widely considered…", "Experts recommend…" | Name who said it, or drop it. |
 | Claiming what the code does without saying how | "This ensures data integrity." | "The insert and the audit row commit together." |
+| A punchy closer | "And that changes everything." "Simple. Fast. Done." | End on the last fact. |
+| A saying that sounds deep | "At the end of the day, the lock wins." | Say what the lock does. |
+| The same opening again and again | "It runs. It retries. It logs." | Join them, or start them differently. |
+| A tail ending in -ing | "…, highlighting its importance." "…, ensuring nothing is lost." | End the sentence; say the effect as its own sentence, with how. |
+| "Serves as" for "is" | "The table serves as a queue." | "The table is a queue." |
+| Nobody doing it | "Mistakes were made." "The cache was cleared." | Name who or what: "the deploy cleared the cache". |
+| Hyphenated pairs everywhere | "a fast-moving, well-tested, team-owned service" | One plain description. |
 
 **In a document or message**
 | Tell | Looks like | Instead |
@@ -147,6 +154,12 @@ against this list before it goes out. Each line is the tell, what it looks like,
 | Structure the content doesn't need | Headings and bullets on a five-line note; every bullet the same length with a bold label and a colon | Write it as a few sentences. Use a list only for things a reader scans or compares. |
 | Decoration | Emoji as bullets or headings, ✅ on every line | Plain text. A ✅/❌ table for do/don't is fine. |
 | Opening by restating the ask | "You asked about X. X is…" | Start with the answer. |
+| Writing about the text | "This document describes…", "In this section we will…" | Start with the subject. |
+| The heading said again | "## Retries" then "Retries are…" | The first sentence adds something. |
+| Explaining what the reader knows | Defining a REST API for the backend team | Write for the person reading it. |
+| Bold on every label | Each bullet opening with a bold word and a colon | Bold one thing, or none. |
+| A disclaimer about what the writer knows | "As of my last update…" | Check it, or leave it out. |
+| Curly quotes in a commit or a config | “slot” | Straight quotes. |
 
 **In a commit or MR**
 | Tell | Looks like | Instead |
@@ -154,6 +167,18 @@ against this list before it goes out. Each line is the tell, what it looks like,
 | Narrating the commit | "This commit adds…", "In this PR we…" | The subject is the change: "add retry to the SMS client". |
 | A benefit instead of the change | "refactor to improve maintainability" | Name the change: "split OrderService into reader and writer". |
 | A body that lists the files | "Updated X.cs, Y.cs and Z.cs" | Say why. The diff already lists the files. |
+
+**In Arabic** the same habits show up in formal words a person wouldn't use in a team message:
+"تجدر الإشارة إلى", "لا يقتصر … بل", "يلعب دورًا محوريًا", "في عالم اليوم", "في الختام". Say it the
+way you'd say it to the team.
+
+**The mechanical ones are checked:** `scripts/tells_check.py FILE --kind commit|doc|message` (or `-` for
+stdin) names each with its line and what to do; code spans and fenced blocks are skipped. `/commit` runs
+it on the drafted message and `doc-review` on the doc. It can't judge the rest of this table: a wrap-up
+that repeats the body, three items for rhythm, structure a short note doesn't need.
+
+**When to leave it alone:** a quote, a log line, an error message, a name the team uses, or a term of
+art ("idempotent") stays as it is. Don't trade a clear sentence for a shorter one that says less.
 
 **The last check:** read it as if a colleague said it to you at your desk. Anything they wouldn't say
 out loud comes out.

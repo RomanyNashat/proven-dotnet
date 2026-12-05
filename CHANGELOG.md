@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.111 — the writing tells, checked
+- `simplicity` §5 adds the tells it missed: a punchy closer, a saying that sounds deep, the same opening
+  sentence after sentence, a tail ending in -ing, "serves as" for "is", nobody doing it, hyphenated
+  pairs, writing about the text, the heading said again, explaining what the reader knows, bold on every
+  label, a disclaimer about what the writer knows, curly quotes in a commit. The Arabic formal tells, and
+  when to leave a draft alone.
+- `scripts/tells_check.py` finds the mechanical ones in a commit message, a doc or a message (`--kind`),
+  each with its line and what to do; code spans and fenced blocks are skipped. `/commit` runs it on the
+  draft and `doc-review` on the doc.
+
 ## 0.3.110 — a test that asks the code for its own answer
 - A new row in `testing-tdd`'s "Reviewing a test": the expected value taken from the code under test (its
   mapper, formula, helper or constant, or an approved file nobody checked). A wrong rule is wrong on both
