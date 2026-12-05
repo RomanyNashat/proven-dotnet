@@ -19,7 +19,11 @@ It refuses (exit 1, each problem listed):
 - a `gap` with no question, an `n/a` with no reason;
 - a question a sentence of the story may already answer, unless `not_answered_because` says why it doesn't;
 - an open question ("why...", "what about...", "have you considered..."): a question names the case and the
-  choice, or states the reading it took for the owner to correct.
+  choice, or states the reading it took for the owner to correct;
+- an `after` that names no item, itself, or a loop.
+A gap may carry `recommend` (the answer you'd pick, worded so "yes" takes it) and `after` (the item whose
+answer it waits for). Questions are printed in rounds: the ones that wait on nothing open come first, and a
+question whose `after` is still open waits for the next round.
 Otherwise (exit 0) it prints the ruling, READY or NOT READY with the questions, and the table.
 """
 from __future__ import annotations
@@ -144,14 +148,50 @@ def check(report: dict, story: str, repo: Path, required: dict[str, str] | None 
                                 "`not_answered_because` why that sentence doesn't answer it")
         elif verdict == "n/a" and not i.get("reason", "").strip():
             problems.append(f"{name}: n/a needs a reason")
+    problems += order_problems(items)
     return problems, items
+
+
+def order_problems(items: list[dict]) -> list[str]:
+    """An `after` names another item, and following them never comes back round."""
+    names = {i.get("item") for i in items}
+    after = {i.get("item"): i.get("after") for i in items if i.get("after")}
+    problems = []
+    for name, dep in after.items():
+        if dep == name:
+            problems.append(f"{name}: `after` names itself")
+        elif dep not in names:
+            problems.append(f"{name}: `after` names {dep!r}, which isn't an item here")
+        else:
+            path, at = [name], dep
+            while at in after and at not in path:
+                path.append(at)
+                at = after[at]
+            if at == name:
+                problems.append(f"{name}: `after` goes round in a loop ({' -> '.join(path + [name])})")
+    return problems
+
+
+def rounds(gaps: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The questions to ask now (waiting on nothing open), and the ones that wait for those answers."""
+    open_items = {g.get("item") for g in gaps}
+    now = [g for g in gaps if g.get("after") not in open_items]
+    return now, [g for g in gaps if g not in now]
 
 
 def render(items: list[dict]) -> str:
     gaps = [i for i in items if i.get("verdict") == "gap"]
     out = [f"Story check: {'READY' if not gaps else f'NOT READY ({len(gaps)} question' + ('s' if len(gaps) > 1 else '') + ')'}"]
     if gaps:
-        out += ["", "Answer these before building:"] + [f"{n}. {g['question']} ({g['item']})" for n, g in enumerate(gaps, 1)]
+        now, later = rounds(gaps)
+        out += ["", "Answer these before building:"]
+        for n, g in enumerate(now, 1):
+            out.append(f"{n}. {g['question']} ({g['item']})")
+            if g.get("recommend", "").strip():
+                out.append(f"   Recommended: {g['recommend'].strip()}")
+        if later:
+            out += ["", "Then, once those are answered:"]
+            out += [f"- {g['question']} ({g['item']}, after {g['after']})" for g in later]
     out += ["", "| Case | Where it's settled |", "|---|---|"]
     for i in items:
         v = i.get("verdict")

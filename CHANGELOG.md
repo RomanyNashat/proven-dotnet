@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.114 — the story check asks in rounds, with its own answer
+- A gap may carry `recommend`, the answer the check would pick, worded so "yes" takes it; it is printed
+  under the question.
+- A gap may carry `after`, the item whose answer it waits for. `story_check.py` prints the questions that
+  wait on nothing open first, and the rest under "Then, once those are answered"; it refuses an `after`
+  that names nothing, itself, or a loop.
+- `story-check`: facts are looked up, never asked; the choices are the owner's.
+
 ## 0.3.113 — rules that change nothing, and patterns kept as prose
 - `/improve` (`retrospective` §6) looks for rule lines that change nothing (what Claude does anyway, what
   a check already refuses, nothing a session can act on) and for fixed patterns kept as prose (a banned

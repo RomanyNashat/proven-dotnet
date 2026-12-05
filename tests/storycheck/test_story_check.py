@@ -248,5 +248,58 @@ class Edges(unittest.TestCase):
         done = subprocess.run([sys.executable, str(SCRIPT), str(FIXTURE / "story.md")], capture_output=True, text=True)
         self.assertEqual(2, done.returncode)
 
+
+class Rounds(unittest.TestCase):
+    """Questions are asked in rounds: one that waits on an open answer comes after it."""
+
+    setUp, tearDown, run_check, replace = Stories.setUp, Stories.tearDown, Stories.run_check, Stories.replace
+
+    def items(self, **changes):
+        items = good_items()
+        for item, extra in changes.items():
+            for i in items:
+                if i["item"] == item.replace("_", "-"):
+                    i.update(extra)
+        return items
+
+    def test_story_a_question_that_depends_on_another_waits_for_its_answer(self):
+        # Given the export question only matters once we know whether old call-centre visits can be cancelled
+        items = self.items(touches={"after": "existing-data"},
+                           existing_data={"recommend": "No: those stay with the call centre."})
+        # When the check prints its questions
+        out = self.run_check(items).stdout
+        # Then the first round asks what waits on nothing, with the recommended answer, and the export waits
+        first, then = out.split("Then, once those are answered:")
+        self.assertIn("2. Visits booked through the old call centre", first)
+        self.assertIn("   Recommended: No: those stay with the call centre.", first)
+        self.assertNotIn("daily schedule export", first)
+        self.assertIn("- Does the clinic's daily schedule export need to drop cancelled visits? (touches, after existing-data)", then)
+        self.assertIn("NOT READY (3 questions)", out)
+
+    def test_waiting_on_a_settled_item_is_asked_now(self):
+        out = self.run_check(self.items(touches={"after": "permission"})).stdout
+        self.assertIn("3. Does the clinic's daily schedule export", out)
+        self.assertNotIn("Then, once those are answered", out)
+
+    def test_no_recommendation_prints_no_line(self):
+        self.assertNotIn("Recommended:", self.run_check(good_items()).stdout)
+
+    def test_an_after_that_names_nothing_or_itself_is_refused(self):
+        out = self.run_check(self.items(touches={"after": "pricing"})).stdout
+        self.assertIn("touches: `after` names 'pricing', which isn't an item here", out)
+        out = self.run_check(self.items(touches={"after": "touches"})).stdout
+        self.assertIn("touches: `after` names itself", out)
+
+    def test_a_loop_is_refused(self):
+        out = self.run_check(self.items(touches={"after": "failure"}, failure={"after": "existing-data"},
+                                        existing_data={"after": "touches"})).stdout
+        self.assertIn("touches: `after` goes round in a loop (touches -> failure -> existing-data -> touches)", out)
+
+    def test_a_chain_into_someone_elses_loop_isnt_called_a_loop_of_its_own(self):
+        out = self.run_check(self.items(empty={"after": "failure"}, failure={"after": "existing-data"},
+                                        existing_data={"after": "failure"})).stdout
+        self.assertNotIn("empty: `after` goes round", out)
+        self.assertIn("failure: `after` goes round in a loop", out)
+
 if __name__ == "__main__":
     unittest.main()
