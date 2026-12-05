@@ -3,6 +3,84 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.115 — where a session's time went, with the line to open
+- `retrospective/scripts/session_report.py TRANSCRIPT` (or `--session <id>`): repeated calls, a file read
+  again and again, failed calls of one tool in a row, each gate that sent a turn back and how often,
+  compacts with their size, the largest context and tool results. Every finding cites `transcript:line`.
+  It prints names, counts and file names, never a prompt, a command's text or a tool's output.
+- `/lessons` starts from it for a long or troubled session; `/improve` uses it beside `usage.py`. The
+  sends-back per gate are the numbers OS5 asks for.
+
+## 0.3.114 — the story check asks in rounds, with its own answer
+- A gap may carry `recommend`, the answer the check would pick, worded so "yes" takes it; it is printed
+  under the question.
+- A gap may carry `after`, the item whose answer it waits for. `story_check.py` prints the questions that
+  wait on nothing open first, and the rest under "Then, once those are answered"; it refuses an `after`
+  that names nothing, itself, or a loop.
+- `story-check`: facts are looked up, never asked; the choices are the owner's.
+- The walk along `after` links is bounded by their number, so no mutant can loop forever; and
+  `mutate.py` caps each test run at 2 GB, after such a mutant took down the CI runner twice.
+
+## 0.3.113 — rules that change nothing, and patterns kept as prose
+- `/improve` (`retrospective` §6) looks for rule lines that change nothing (what Claude does anyway, what
+  a check already refuses, nothing a session can act on) and for fixed patterns kept as prose (a banned
+  API, a file location, a header name, a version range), which belong in a check. Rule lines are for
+  judgement.
+- `/lessons`: a fixed pattern is never a reason for Form `rule`; it is a `check`.
+
+## 0.3.112 — a private marker the journal never keeps
+- Text the developer wraps in `<private>…</private>` never reaches the journal: the hook writes
+  `[private]` in its place, in the prompt it captures and in `journal.md` on the next reply. In a prompt an
+  unclosed marker hides the rest; in the journal files only a closed pair does, so a mention of the marker
+  can't wipe the entries after it. `/checkpoint` keeps it out too.
+- `journal.py` gets its first tests: the marker, its unclosed and mentioned forms, the existing masks, a
+  folder outside git, and a Windows journal (BOM, CRLF).
+- `core.md`'s journal paragraph says so, within the always-loaded budget.
+
+## 0.3.111 — the writing tells, checked
+- `simplicity` §5 adds the tells it missed: a punchy closer, a saying that sounds deep, the same opening
+  sentence after sentence, a tail ending in -ing, "serves as" for "is", nobody doing it, hyphenated
+  pairs, writing about the text, the heading said again, explaining what the reader knows, bold on every
+  label, a disclaimer about what the writer knows, curly quotes in a commit. The Arabic formal tells, and
+  when to leave a draft alone.
+- `scripts/tells_check.py` finds the mechanical ones in a commit message, a doc or a message (`--kind`),
+  each with its line and what to do; code spans and fenced blocks are skipped. `/commit` runs it on the
+  draft and `doc-review` on the doc.
+
+## 0.3.110 — a test that asks the code for its own answer
+- A new row in `testing-tdd`'s "Reviewing a test": the expected value taken from the code under test (its
+  mapper, formula, helper or constant, or an approved file nobody checked). A wrong rule is wrong on both
+  sides, and mutation testing scores the test as strong because a mutant changes both sides at once.
+  Expected values come from the story, a worked example or a known-good record.
+- `test-design` §6, `qa-engineer` and `code-reviewer` say the same.
+
+## 0.3.109 — a bug is chased with a red command, predictions and probes that come out
+- **A red command before any theory** (`tdd-guide`, `build-error-resolver`): one command that goes red on
+  the reported symptom, run and shown; no theory or fix before it, and a plain "couldn't reach it, tried
+  this" when none can be built.
+- **Ranked hypotheses that each predict something;** one that predicts nothing is a hunch. `incident.py
+  try` now requires `--predicts`, and the status and timeline show it.
+- **Probe lines come out:** a line added to look closer carries `[probe:<id>]`, and the done gate names any
+  still in the change (added lines since HEAD, and new files), once. It reads only an absolute working
+  folder. `.claude/hooks/probe-tags.py`, imported by the gate: no new process per turn.
+- **No seam where a test can catch the real bug** is reported as a finding instead of a test that can't fail.
+
+## 0.3.108 — a security scan that says what it checked and what it disproved
+- **The finding gate:** a security finding names who (the caller with less trust), what they send, the
+  guard that should stop them, the line it crosses, what they get, and file:line. Without all six it's a
+  note (`security-reviewer`, `owasp-aspnetcore` §9).
+- **Each claim goes to a reviewer that didn't make it,** asked to break it: `confirmed` with what it saw
+  and a severity, `rejected` with what stops it, or `needs-check` with the one fact the code can't show,
+  and no severity until that's settled.
+- **The scan records what it looked at:** each surface with its files and category, checked with
+  evidence, not checked with the reason, or out of scope. The report says "no finding" only of what was
+  checked and lists the rest.
+- **The next scan starts from the last:** `scan_record.py carry` keeps untouched checked units and
+  findings, rechecks units on changed files, and sends changed or open findings back to the verifier. A
+  rejected claim on an untouched file stays rejected.
+- `scripts/scan_record.py` (`check`, `carry`, `report`) with story tests (a rejected IDOR, a scan that ran
+  out of time on payments, the next scan after a change) and Windows-file production tests.
+
 ## 0.3.107 — every gate's tests can fail
 - Tests that kill the surviving mutants of the other six gates, so each is now at 100%: ledger 76%,
   next_step 68%, tdd-gate 76%, story_check 68%, scope_check 76%, plan_check 88%. Equivalent mutants are

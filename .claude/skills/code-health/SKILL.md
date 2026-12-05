@@ -149,7 +149,7 @@ Biggest drags on the grade:
 
 ### 3.1 Path to the Next Grade
 
-Always end with a concrete, prioritized "how to level up" — the highest-leverage moves
+Always end with a concrete, prioritized "how to level up" — the moves that raise the grade most
 (weight × gap) to reach the next letter:
 
 ```

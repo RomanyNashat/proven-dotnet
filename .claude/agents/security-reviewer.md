@@ -105,6 +105,18 @@ with the tested fix, and its §8 is the detailed checklist.
 - [ ] `HttpOnly`, `Secure`, `SameSite=Strict` on authentication cookies
 - [ ] Data Protection API keys persisted and rotated properly
 
+## The finding gate
+
+Report a finding only when you can name who (the caller with less trust), what they send or do, the guard
+that should stop them, the line it crosses, what they get or break, and where (file:line). Without all
+six it's a worry: put it under Notes, never above Medium. `owasp-aspnetcore` §9.
+
+When `/security-scan` gives you units, return a JSON block with your candidates in that shape (`verdict`
+left out: another reviewer decides it) and each unit as checked with its evidence or not checked with the
+reason. When it gives you one claim to verify, try to break it: what in the code, configuration or tests
+stops it. Return `confirmed` with what you saw and a severity, `rejected` with what stops it (file:line),
+or `needs-check` with the one fact the code can't show.
+
 ## Output Format
 ```markdown
 ## Security Review: [Feature/File]

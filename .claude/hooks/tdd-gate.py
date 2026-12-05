@@ -57,6 +57,9 @@ is_test_path, relative_to = _guard.is_test_path, _guard.relative_to
 _spec = importlib.util.spec_from_file_location("known_failures", HERE / "known-failures.py")
 known_failures = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(known_failures)
+_spec = importlib.util.spec_from_file_location("probe_tags", HERE / "probe-tags.py")
+probe_tags = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(probe_tags)
 
 MAX_STOPS = 3
 DOTNET_TEST = re.compile(r"(^|[\s;&|(])dotnet(\.exe)?\s+test\b")
@@ -345,6 +348,14 @@ def done(event: dict, state: dict) -> int:
     if flaky and not state.get("flaky_said"):
         state["flaky_said"] = True
         print(f"Done gate: {flaky_message(flaky)}", file=sys.stderr)
+        return 2
+    cwd = event.get("cwd") or ""
+    # A relative cwd would resolve against wherever the hook happens to run: only a real folder is read.
+    root = known_failures.repo_root(cwd) if state["edited"] and not state.get("probes_said") and os.path.isabs(cwd) else None
+    probes = probe_tags.leftover(root) if root else []
+    if probes:
+        state["probes_said"] = True
+        print(f"Done gate: {probe_tags.message(probes)}", file=sys.stderr)
         return 2
     return story_gate(event, state) or review_gate(event) or task_list_gate(event)
 

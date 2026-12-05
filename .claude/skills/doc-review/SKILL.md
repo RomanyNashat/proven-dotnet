@@ -45,7 +45,9 @@ The reverse sweep, and where `/document` earns its keep over a hand-written page
 ## Stage C — Voice rules and shape
 
 - **Simplicity layer** — plain language, verb bank, no AI tells. `request/response`, never "emit";
-  no vague abstraction where a real action belongs. No padding.
+  no vague abstraction where a real action belongs. No padding. Run
+  `python ~/.claude/skills/simplicity/scripts/tells_check.py <the doc> --kind doc` and fix every line it
+  names; the judgement tells (`simplicity` §5) are still read by eye.
 - **No inapplicable sections** — a worker has no API section; a stateless read API has no consumers.
   An empty or filler section is a failure, not a placeholder.
 - **Gotchas must be real and substantive.** "Be careful with config" is filler. A real gotcha names the

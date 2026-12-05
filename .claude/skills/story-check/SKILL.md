@@ -41,6 +41,12 @@ question for whoever owns the story. Nothing else goes in: no wording, no taste,
   and let the owner correct you: "I read the 2 hours on the clinic's clock, not the patient's phone: right,
   or the phone's?". Ask only what changes what gets built; "why", "what about" and "have you considered"
   are refused by the script below.
+- **Give your answer with the question** (`recommend`), worded so "yes" takes it: "No: those stay with the
+  call centre." The owner answers most questions with a word.
+- **Ask in rounds.** A question whose answer depends on another open one (the export only matters if old
+  visits can be cancelled) carries `after` with that item: it is printed under "Then, once those are
+  answered", not asked now. A reading you look up yourself is never a question: facts are your job, the
+  choices are the owner's.
 - **Never ask what the story answers.** The script below refuses a question a story sentence may answer.
   If that sentence really doesn't answer it (it says 2 hours, not whose clock), say so in
   `not_answered_because`.
@@ -71,7 +77,9 @@ Write one entry per item to `.qa/story-check.json` (output, kept out of git):
 {"items": [
   {"item": "duplicates", "verdict": "stated", "quote": "Cancelling a visit that is already cancelled changes nothing"},
   {"item": "permission", "verdict": "code", "where": "src/Visits/CancelVisit.cs:8", "snippet": "visit.PatientId != patientId"},
-  {"item": "failure", "verdict": "gap", "question": "If the booking store is down, does the app say so or keep the visit shown as booked?"},
+  {"item": "failure", "verdict": "gap", "question": "If the booking store is down, does the app say so or keep the visit shown as booked?",
+   "recommend": "Say so: the visit stays booked until the store confirms."},
+  {"item": "touches", "verdict": "gap", "question": "Does the daily schedule export drop cancelled visits?", "after": "failure"},
   {"item": "interruption", "verdict": "n/a", "reason": "one request, nothing to resume"}
 ]}
 ```
@@ -83,8 +91,8 @@ python ~/.claude/skills/story-check/scripts/story_check.py .qa/story-check.json 
 ```
 
 It refuses a check with an item missing, a quote the story doesn't have word for word, a line of code
-that doesn't hold its snippet, a gap without a question, an n/a without a reason, or a question the story
-may already answer. Fix each one it lists and run it again. **A check it refuses is never shown.** What it
+that doesn't hold its snippet, a gap without a question, an n/a without a reason, a question the story
+may already answer, or an `after` that names nothing or goes round in a loop. Fix each one it lists and run it again. **A check it refuses is never shown.** What it
 prints once it passes is the report: the ruling (READY, or NOT READY with the questions numbered), then
 where each case is settled.
 

@@ -3,7 +3,7 @@
 
     python incident.py start  --dir DIR --severity 1-4 --summary TEXT [--tz +03:00] [--every MINUTES]
     python incident.py note   --dir DIR TEXT [--source TEXT] [--at TIME]   # --at: something earlier
-    python incident.py try    --dir DIR TEXT                     # a hypothesis, boxed to 15 minutes
+    python incident.py try    --dir DIR TEXT --predicts TEXT     # a hypothesis and what it predicts, boxed to 15 minutes
     python incident.py result --dir DIR H1 confirmed|ruled-out --evidence TEXT
     python incident.py status --dir DIR
     python incident.py update --dir DIR [--impact TEXT]          # a draft for the people waiting; never sent
@@ -127,17 +127,20 @@ def note(folder: Path, text: str, source: str, at: datetime | None, now: datetim
     return f"noted at {shown(when, state)}"
 
 
-def try_hypothesis(folder: Path, text: str, now: datetime) -> str:
+def try_hypothesis(folder: Path, text: str, predicts: str, now: datetime) -> str:
     state = load(folder)
     open_state(state)
+    if not predicts.strip():
+        raise IncidentError("a hypothesis says what it predicts: 'if this is the cause, <what you'll see>'. "
+                            "One you can't test that way is a hunch; sharpen it or drop it")
     running = [h for h in state["hypotheses"] if h["result"] is None]
     if running:
         raise IncidentError(f"{running[0]['id']} is still open: rule it in or out first ('result')")
     hid = f"H{len(state['hypotheses']) + 1}"
-    state["hypotheses"].append({"id": hid, "text": mask(text), "started": iso(now), "result": None,
-                                "evidence": None, "ended": None})
+    state["hypotheses"].append({"id": hid, "text": mask(text), "predicts": mask(predicts), "started": iso(now),
+                                "result": None, "evidence": None, "ended": None})
     save(folder, state)
-    event(folder, now, f"{hid} tried: {text}", "hypothesis")
+    event(folder, now, f"{hid} tried: {text}; predicts: {predicts}", "hypothesis")
     return f"{hid} until {shown(now + BOX, state)}"
 
 
@@ -181,7 +184,8 @@ def status(folder: Path, now: datetime) -> str:
             lines.append(f"{h['id']} OVER ITS BOX by {int(-left.total_seconds() // 60)} min: {h['text']}. "
                          "Rule it in or out with what you have, or write down why it gets more time.")
         else:
-            lines.append(f"{h['id']} open, {int(left.total_seconds() // 60)} min left: {h['text']}")
+            lines.append(f"{h['id']} open, {int(left.total_seconds() // 60)} min left: {h['text']} "
+                         f"(predicts: {h.get('predicts') or 'nothing written'})")
     if not state["hypotheses"]:
         lines.append("No hypothesis yet: name one and box it ('try').")
     next_due = due(state)
@@ -248,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     commands["note"].add_argument("--source", default="")
     commands["note"].add_argument("--at", help="when it happened, if earlier than now (ISO time with offset)")
     commands["try"].add_argument("text")
+    commands["try"].add_argument("--predicts", required=True, help="what you'll see if it is the cause")
     commands["result"].add_argument("id")
     commands["result"].add_argument("verdict", choices=["confirmed", "ruled-out"])
     commands["result"].add_argument("--evidence", required=True)
@@ -259,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         out = {
             "start": lambda: start(args.dir, args.severity, args.summary, args.tz, args.every, now),
             "note": lambda: note(args.dir, args.text, args.source, parse_now(args.at) if args.at else None, now),
-            "try": lambda: try_hypothesis(args.dir, args.text, now),
+            "try": lambda: try_hypothesis(args.dir, args.text, args.predicts, now),
             "result": lambda: result(args.dir, args.id, args.verdict, args.evidence, now),
             "status": lambda: status(args.dir, now),
             "update": lambda: update(args.dir, args.impact, now),

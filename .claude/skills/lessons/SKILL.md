@@ -28,7 +28,9 @@ Claude worked, not about the code, and it must not be committed by accident. The
 
 ### What counts as a lesson
 
-Go through the whole session, including anything saved to memory or notes:
+Go through the whole session, including anything saved to memory or notes. When the session is long or
+went wrong, start from `python ~/.claude/skills/retrospective/scripts/session_report.py --session <id>`:
+repeated calls, stumbles, turns a gate sent back and compacts, each with its transcript line to open.
 - **A correction:** Claude did X, the developer wanted Y. Quote the instruction briefly as evidence.
 - **A taught step:** the developer added something to the flow (an order, a check, a question to ask,
   a step to skip).
@@ -114,7 +116,8 @@ fails on it, a rule that already says it, a skill sample that already does it ri
 dropped, with `Shown by:` naming the file and line. Writing it again adds a second place to keep in step.
 
 For `rule` or `prose`, `Why not a test:` says what no test or check can see. "It was quicker" is not a
-reason.
+reason, and neither is a fixed pattern (a banned call, a file location, a header name, a version): a
+pattern is a `check`. A rule is for judgement only.
 
 **`Harness change` names a real file:** a command (`commands/handover.md`), an agent, a skill
 (`skills/<name>/SKILL.md`, usually its `## Gotchas` section), a rule, `CLAUDE.md`, or a script. If it's

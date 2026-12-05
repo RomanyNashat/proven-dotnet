@@ -138,13 +138,25 @@ def changed_lines(base: str, path: str) -> set[int]:
     return lines
 
 
+MEMORY_LIMIT = 2 * 1024 ** 3  # a mutant that loops while growing a list would take the whole runner down
+
+
+def limit_memory() -> None:
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT, MEMORY_LIMIT))
+    except (ImportError, ValueError, OSError):
+        pass  # Windows has no such limit; the timeout still stops the run
+
+
 def run_tests(copy: Path, suites: list[tuple[str, str]], timeout: int) -> bool:
     """True when the tests pass (the mutant survived)."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     for folder, pattern in suites:
         try:
             done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", folder, "-p", pattern, "-f", "-q"],
-                                  cwd=copy, env=env, capture_output=True, text=True, timeout=timeout)
+                                  cwd=copy, env=env, capture_output=True, text=True, timeout=timeout,
+                                  preexec_fn=limit_memory if os.name == "posix" else None)
         except subprocess.TimeoutExpired:
             return False
         if done.returncode != 0:

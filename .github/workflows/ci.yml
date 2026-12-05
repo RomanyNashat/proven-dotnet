@@ -76,6 +76,14 @@ jobs:
         run: python -m unittest discover tests/tooleval -v
       - name: An incident while it runs (incident.py)
         run: python -m unittest discover tests/incident -v
+      - name: A security scan's record (scan_record.py)
+        run: python -m unittest discover tests/securityscan -v
+      - name: Writing tells (tells_check.py)
+        run: python -m unittest discover tests/tells -v
+      - name: The journal and the private marker (journal.py)
+        run: python -m unittest discover tests/journal -v
+      - name: Where a session's time went (session_report.py)
+        run: python -m unittest discover tests/sessionreport -v
       - name: Meeting notes (meeting_check.py)
         run: python -m unittest discover tests/meetings -v
       - name: Story flow (ledger.py, next_step.py)

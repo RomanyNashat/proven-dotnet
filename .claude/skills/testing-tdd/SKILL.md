@@ -317,6 +317,7 @@ A test that passes proves something only if it could fail. When writing or revie
 | No assertion, or one that can't fail (`NotNull` on an object just created) | Passes whatever the code does | Assert the outcome the test is named after |
 | Asserting every call (`Verify` on each mock) | Breaks on any refactor, says nothing about the result | Assert the result; verify only side effects that matter (saved once, message sent) |
 | Logic in the test (`if`, loops, computing the expected value) | The test repeats the code's mistake | Expected values are literals |
+| The expected value comes from the code under test: the same mapper, formula, helper or constant, or an approved file the code wrote that nobody checked | A wrong rule is wrong on both sides, so the test agrees with any bug. Mutation testing can't see it either: a mutant changes both sides at once | A worked example from outside the code: the number in the story, a value worked out by hand, a known-good record |
 | `Task.Delay`, the real clock, random data without a seed | Flaky, slow, or green by luck | `FakeTimeProvider`; AutoFixture or fixed values |
 | Shared mutable state (static fields, one fixture changed by tests) | Order-dependent results | A fresh arrangement per test; read-only shared fixtures |
 | Setups the code path never reaches | Misleads the reader about what the test covers | Delete them; `VerifyAll()` shows which ones (tested) |
