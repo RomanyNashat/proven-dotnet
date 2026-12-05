@@ -104,10 +104,11 @@ public sealed class OutboxToKafka(IServiceScopeFactory scopes, IProducer<string,
 
 public static class VisitsService
 {
-    public static WebApplication Build(string connectionString, string kafka, string topic)
+    /// <summary>The visits API; with <paramref name="listenOn"/>, on a real port, as a deployed test environment has it.</summary>
+    public static WebApplication Build(string connectionString, string kafka, string topic, Uri? listenOn = null)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        Host(builder, listenOn);
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<VisitsDb>((sp, o) => o.UseNpgsql(connectionString)
@@ -152,6 +153,19 @@ public static class VisitsService
             return TypedResults.NoContent();
         });
         return app;
+    }
+
+    // In-process by default; on a port when a journey calls it the way it calls a deployed environment.
+    internal static void Host(WebApplicationBuilder builder, Uri? listenOn)
+    {
+        if (listenOn is null)
+        {
+            builder.WebHost.UseTestServer();
+        }
+        else
+        {
+            builder.WebHost.UseUrls(listenOn.ToString());
+        }
     }
 
     internal static int PatientOf(ClaimsPrincipal user) =>
