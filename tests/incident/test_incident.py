@@ -48,7 +48,7 @@ class Stories(IncidentTestCase):
         self.ok("note", "Release 4.2 deployed at 20:55", "--source", "deploy history", at="2026-12-05T21:02:00+03:00")
 
         # When the first hypothesis runs past its fifteen minutes
-        self.assertIn("H1 until 21:18 (+03:00)", self.ok("try", "Database pool exhausted", at="2026-12-05T21:03:00+03:00"))
+        self.assertIn("H1 until 21:18 (+03:00)", self.ok("try", "Database pool exhausted", "--predicts", "the chart shows it", at="2026-12-05T21:03:00+03:00"))
         over = self.ok("status", at="2026-12-05T21:20:00+03:00")
 
         # Then status says so, and says what to do
@@ -57,7 +57,7 @@ class Stories(IncidentTestCase):
 
         # When it is ruled out and the next one is confirmed, and the half-hour passes with no update
         self.ok("result", "H1", "ruled-out", "--evidence", "pool at 12/100 on the APM chart 21:00-21:20", at="2026-12-05T21:21:00+03:00")
-        self.ok("try", "Cache port changed in the release", at="2026-12-05T21:22:00+03:00")
+        self.ok("try", "Cache port changed in the release", "--predicts", "the chart shows it", at="2026-12-05T21:22:00+03:00")
         self.ok("result", "H2", "confirmed", "--evidence", "connection timeouts to cache:6379 from 20:56", at="2026-12-05T21:27:00+03:00")
         late = self.ok("status", at="2026-12-05T21:31:00+03:00")
         self.assertIn("UPDATE LATE since 21:30 (+03:00)", late)
@@ -95,24 +95,24 @@ class Stories(IncidentTestCase):
 class Rules(IncidentTestCase):
     def test_one_hypothesis_at_a_time(self):
         self.started()
-        self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
-        self.assertIn("H1 is still open", self.fails("try", "cache", at="2026-12-05T21:02:00+03:00"))
+        self.ok("try", "pool", "--predicts", "the chart shows it", at="2026-12-05T21:01:00+03:00")
+        self.assertIn("H1 is still open", self.fails("try", "cache", "--predicts", "x", at="2026-12-05T21:02:00+03:00"))
 
     def test_result_needs_evidence(self):
         self.started()
-        self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
+        self.ok("try", "pool", "--predicts", "the chart shows it", at="2026-12-05T21:01:00+03:00")
         self.assertIn("names its evidence", self.fails("result", "H1", "ruled-out", "--evidence", " ", at="2026-12-05T21:02:00+03:00"))
 
     def test_result_twice_or_unknown_fails(self):
         self.started()
-        self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
+        self.ok("try", "pool", "--predicts", "the chart shows it", at="2026-12-05T21:01:00+03:00")
         self.ok("result", "H1", "ruled-out", "--evidence", "chart", at="2026-12-05T21:02:00+03:00")
         self.assertIn("already ruled-out", self.fails("result", "H1", "confirmed", "--evidence", "x", at="2026-12-05T21:03:00+03:00"))
         self.assertIn("no hypothesis H9", self.fails("result", "H9", "confirmed", "--evidence", "x", at="2026-12-05T21:03:00+03:00"))
 
     def test_close_with_an_open_hypothesis_fails(self):
         self.started()
-        self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
+        self.ok("try", "pool", "--predicts", "the chart shows it", at="2026-12-05T21:01:00+03:00")
         self.assertIn("H1 still open", self.fails("close", "--fix", "restart", at="2026-12-05T21:10:00+03:00"))
 
     def test_nothing_after_close(self):
@@ -152,7 +152,7 @@ class Rules(IncidentTestCase):
 
     def test_status_open_hypothesis_shows_minutes_left(self):
         self.started()
-        self.ok("try", "pool", at="2026-12-05T21:01:00+03:00")
+        self.ok("try", "pool", "--predicts", "the chart shows it", at="2026-12-05T21:01:00+03:00")
         self.assertIn("H1 open, 11 min left", self.ok("status", at="2026-12-05T21:05:00+03:00"))
 
     def test_note_at_an_earlier_time_lands_in_order(self):
@@ -190,6 +190,18 @@ class Production(IncidentTestCase):
         self.assertNotIn(b"\r\n\r\n", raw)
         self.assertEqual(self.events()[1]["what"], "a, with a comma")
 
+
+
+class Predictions(IncidentTestCase):
+    def test_a_hypothesis_without_a_prediction_is_refused(self):
+        self.started()
+        self.assertIn("says what it predicts", self.fails("try", "pool", "--predicts", " ", at="2026-12-05T21:01:00+03:00"))
+
+    def test_the_prediction_shows_in_the_status_and_the_timeline(self):
+        self.started()
+        self.ok("try", "Database pool exhausted", "--predicts", "pool at 100/100 on the APM chart", at="2026-12-05T21:01:00+03:00")
+        self.assertIn("(predicts: pool at 100/100 on the APM chart)", self.ok("status", at="2026-12-05T21:02:00+03:00"))
+        self.assertIn("predicts: pool at 100/100", self.events()[-1]["what"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -988,3 +988,93 @@ class Edges(unittest.TestCase):
         other = {"type": "system", "message": {"content": [{"type": "tool_use", "name": "Bash",
                                                             "input": {"command": "python ledger.py step PROJ-123 story-check"}}]}}
         self.assertEqual(0, self.answer_rows({"type": "user", "message": {"role": "user", "content": "go"}}, other).returncode)
+
+
+# Built, not written, so this file holds no probe tag of its own.
+PROBE = "[probe" + ":"
+
+
+class ProbeTags(unittest.TestCase):
+    """Lines added to chase a bug carry `[probe:<id>]`; the done gate names any left in the change, once."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="probe tags ")
+        self.repo = os.path.join(self.folder, "visits-service")
+        self.code = os.path.join(self.repo, "src", "Visits.Application", "CancelVisit.cs")
+        os.makedirs(os.path.dirname(self.code))
+        self.write(self.code, "class CancelVisit\n{\n    void Run() { }\n}\n")
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.repo, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "start"],
+                       cwd=self.repo, check=True)
+        self.s = MainSession(self.folder, cwd=self.repo)
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    @staticmethod
+    def write(path, text):
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def changed_green(self, text):
+        self.write(self.code, text)
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+
+    def test_story_a_probe_left_in_after_the_fix_is_named_once(self):
+        # Given the bug was chased with a tagged log, and the fix is green
+        self.changed_green("class CancelVisit\n{\n    void Run() { Log(\"" + PROBE + "a4f2] slot\"); }\n    void Fix() { }\n}\n")
+        # When the turn ends with the probe still there
+        held = self.s.done()
+        # Then it is named with its line, once
+        self.assertEqual(2, held.returncode)
+        self.assertIn("src/Visits.Application/CancelVisit.cs:3", held.stderr)
+        self.assertIn("[probe:", held.stderr)
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_removing_the_probe_lets_the_turn_end(self):
+        self.changed_green("class CancelVisit\n{\n    void Run() { }\n    void Fix() { }\n}\n")
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_new_file_with_a_probe_is_named(self):
+        self.changed_green("class CancelVisit\n{\n    void Run() { }\n    void Fix() { }\n}\n")
+        self.write(os.path.join(self.repo, "src", "Visits.Application", "Trace.cs"), "// a\n// " + PROBE + "b7] count\n")
+        held = self.s.done()
+        self.assertIn("src/Visits.Application/Trace.cs:2", held.stderr)
+
+    def test_a_probe_already_committed_isnt_this_changes(self):
+        self.write(self.code, "class CancelVisit\n{\n    void Run() { Log(\"" + PROBE + "old1]\"); }\n}\n")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qam", "old"], cwd=self.repo, check=True)
+        self.changed_green("class CancelVisit\n{\n    void Run() { Log(\"" + PROBE + "old1]\"); }\n    void Fix() { }\n}\n")
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_a_session_that_changed_no_code_isnt_asked(self):
+        self.write(self.code, "class CancelVisit\n{\n    void Run() { Log(\"" + PROBE + "a4f2]\"); }\n}\n")
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_the_line_counts_past_a_removed_line_and_a_second_hunk(self):
+        body = "\n".join(f"// {n}" for n in range(1, 21)) + "\n"
+        self.write(self.code, body)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qam", "long"], cwd=self.repo, check=True)
+        lines = body.splitlines()
+        lines[1] = "// two changed"
+        lines[14] = "// " + PROBE + "c3] fifteen"
+        self.changed_green("\n".join(lines) + "\n")
+        self.assertIn("CancelVisit.cs:15", self.s.done().stderr)
+
+    def test_production_crlf_and_six_probes_name_five_and_count_the_rest(self):
+        text = "class CancelVisit\r\n{\r\n" + "".join(f"    // [probe:p{n}] x\r\n" for n in range(6)) + "}\r\n"
+        self.changed_green(text)
+        held = self.s.done()
+        self.assertIn("and 1 more", held.stderr)
+
+    def test_a_relative_cwd_is_never_read(self):
+        self.changed_green("class CancelVisit\n{\n    void Run() { Log(\"" + PROBE + "a4f2] slot\"); }\n}\n")
+        s = MainSession(self.folder, cwd="visits-service")
+        s.edit("visits-service/src/Visits.Application/CancelVisit.cs")
+        s.test_run(PASSED, failed=False)
+        env = dict(os.environ, PROVEN_TDD_GATE_DIR=self.folder, PROVEN_HOOK_PROFILE="minimal")
+        done = subprocess.run([sys.executable, GATE, "done"], cwd=self.folder, capture_output=True, text=True,
+                              input=json.dumps({"session_id": "s-2", "cwd": "visits-service", "hook_event_name": "Stop"}), env=env)
+        self.assertEqual(0, done.returncode, done.stderr)

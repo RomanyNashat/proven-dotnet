@@ -61,6 +61,18 @@ file>` reads the repo's `docs/solutions/`. A match is read before the reproducin
 fix is green, a cause that took digging gets its note (`solutions.py new`), for the developer to commit
 with the fix.
 
+### For a bug fix: a red command before any theory
+- **One command that goes red on this bug,** the reported symptom and not a nearby failure, run once and
+  shown with its output. A test at the seam that reaches the bug first; else an HTTP call against the
+  running service, a replayed payload, the same input through the old and new build. No theory and no fix
+  before it exists; if none can be built, stop and say what was tried and what would reach it.
+- **Then 3 to 5 hypotheses, ranked,** each with what it predicts ("if the cache key ignores the language,
+  an Arabic request after an English one returns English"). One that predicts nothing is a hunch: sharpen
+  it or drop it. Show the list before testing it when the developer is there.
+- **A probe line carries `[probe:<id>]`** (a log, a counter): the done gate names any still in the change.
+- **No seam where a test catches the real bug** (only a test too shallow to fail on it) is itself a
+  finding: say so in the report instead of writing a test that can't fail.
+
 ### 1. RED — Write Failing Tests
 - Create test class: `<Feature>Tests.cs` in the appropriate test project
 - Naming: `MethodName_Scenario_ExpectedBehavior`

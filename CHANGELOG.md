@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.109 — a bug is chased with a red command, predictions and probes that come out
+- **A red command before any theory** (`tdd-guide`, `build-error-resolver`): one command that goes red on
+  the reported symptom, run and shown; no theory or fix before it, and a plain "couldn't reach it, tried
+  this" when none can be built.
+- **Ranked hypotheses that each predict something;** one that predicts nothing is a hunch. `incident.py
+  try` now requires `--predicts`, and the status and timeline show it.
+- **Probe lines come out:** a line added to look closer carries `[probe:<id>]`, and the done gate names any
+  still in the change (added lines since HEAD, and new files), once. It reads only an absolute working
+  folder. `.claude/hooks/probe-tags.py`, imported by the gate: no new process per turn.
+- **No seam where a test can catch the real bug** is reported as a finding instead of a test that can't fail.
+
 ## 0.3.108 — a security scan that says what it checked and what it disproved
 - **The finding gate:** a security finding names who (the caller with less trust), what they send, the
   guard that should stop them, the line it crosses, what they get, and file:line. Without all six it's a
