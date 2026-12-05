@@ -53,6 +53,11 @@ Lessons files (`~/.claude/lessons/*.md`, written by `/lessons`) are the best sou
 `~/.claude/agent-runs.log` (one line per finished subagent: name, tool calls, Roslyn calls) shows which
 agents never run and which never touch Roslyn.
 
+**One session that went wrong** is read the same way: `scripts/session_report.py --session <id>` lists
+repeated calls, files read again, failed calls of one tool in a row, each gate that sent a turn back and
+how often, compacts and the largest results, every one with its `transcript:line`. A finding without a
+line isn't one. It prints names and counts, never what was said.
+
 **What the sessions actually used** comes from the local transcripts, counted, not remembered:
 
 ```bash

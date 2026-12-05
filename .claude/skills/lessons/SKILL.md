@@ -28,7 +28,9 @@ Claude worked, not about the code, and it must not be committed by accident. The
 
 ### What counts as a lesson
 
-Go through the whole session, including anything saved to memory or notes:
+Go through the whole session, including anything saved to memory or notes. When the session is long or
+went wrong, start from `python ~/.claude/skills/retrospective/scripts/session_report.py --session <id>`:
+repeated calls, stumbles, turns a gate sent back and compacts, each with its transcript line to open.
 - **A correction:** Claude did X, the developer wanted Y. Quote the instruction briefly as evidence.
 - **A taught step:** the developer added something to the flow (an order, a check, a question to ask,
   a step to skip).

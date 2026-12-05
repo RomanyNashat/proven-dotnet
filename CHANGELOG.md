@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.115 — where a session's time went, with the line to open
+- `retrospective/scripts/session_report.py TRANSCRIPT` (or `--session <id>`): repeated calls, a file read
+  again and again, failed calls of one tool in a row, each gate that sent a turn back and how often,
+  compacts with their size, the largest context and tool results. Every finding cites `transcript:line`.
+  It prints names, counts and file names, never a prompt, a command's text or a tool's output.
+- `/lessons` starts from it for a long or troubled session; `/improve` uses it beside `usage.py`. The
+  sends-back per gate are the numbers OS5 asks for.
+
 ## 0.3.114 — the story check asks in rounds, with its own answer
 - A gap may carry `recommend`, the answer the check would pick, worded so "yes" takes it; it is printed
   under the question.
