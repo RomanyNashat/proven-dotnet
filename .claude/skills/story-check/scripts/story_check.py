@@ -164,7 +164,10 @@ def order_problems(items: list[dict]) -> list[str]:
             problems.append(f"{name}: `after` names {dep!r}, which isn't an item here")
         else:
             path, at = [name], dep
-            while at in after and at not in path:
+            # Bounded by the number of links, so no change to the conditions can make it run forever.
+            for _ in range(len(after)):
+                if at not in after or at in path:
+                    break
                 path.append(at)
                 at = after[at]
             if at == name:
