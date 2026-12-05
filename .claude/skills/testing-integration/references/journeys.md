@@ -145,7 +145,9 @@ export JOURNEY_TOKEN_PATIENT=...   # the test account's token, from wherever the
 dotnet test --filter "Journey=Deployed"
 ```
 
-A service's deployed journeys carry `[Trait("Journey", "Deployed")]`, so its pipeline's own run leaves them
+A service takes the four files into its own test project (`JourneyTarget`, `JourneyAccount`,
+`JourneyCleanup`, `JourneyEvidence`, from `tests/SkillSamples.Tests/CrossService/`) and names its deployed
+journeys in the same `tests/journeys.txt`. They carry `[Trait("Journey", "Deployed")]`, so its pipeline's own run leaves them
 out (`--filter "Journey!=Deployed"`): they need the environment, and run from a machine that reaches it.
 
 <!-- sample: tests/SkillSamples.Tests/CrossService/JourneyTarget.cs -->
