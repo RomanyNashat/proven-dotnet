@@ -18,6 +18,8 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   wait on nothing open first, and the rest under "Then, once those are answered"; it refuses an `after`
   that names nothing, itself, or a loop.
 - `story-check`: facts are looked up, never asked; the choices are the owner's.
+- The walk along `after` links is bounded by their number, so no mutant can loop forever; and
+  `mutate.py` caps each test run at 2 GB, after such a mutant took down the CI runner twice.
 
 ## 0.3.113 — rules that change nothing, and patterns kept as prose
 - `/improve` (`retrospective` §6) looks for rule lines that change nothing (what Claude does anyway, what
