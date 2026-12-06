@@ -498,6 +498,63 @@ class RunsTheGateDidntSeeAtTheTime(unittest.TestCase):
         held = self.s.done()
         self.assertIn("in the background", held.stderr)
 
+    def test_story_a_red_run_answered_once_doesnt_send_back_every_turn_after_it(self):
+        # Given a change, a red run read from the background, and the turn sent back once and answered
+        self.s.edit(self.code)
+        path = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"),
+                          tool_result(FAILED))
+        self.assertEqual(2, self.done(path).returncode)
+        # When later turns only talk (a message drafted, a question answered): no edit, no new run
+        later = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"),
+                           tool_result(FAILED), tool_use("Read", file_path="/work/notes.md"), tool_result("notes"))
+        # Then they end: the same red output isn't a new reason to ask
+        self.assertEqual(0, self.done(later).returncode)
+        self.assertEqual(0, self.done(later).returncode)
+
+    def test_a_new_red_run_read_after_the_answer_asks_again(self):
+        self.s.edit(self.code)
+        path = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"),
+                          tool_result(FAILED))
+        self.assertEqual(2, self.done(path).returncode)
+        again = transcript(self.folder, tool_use("Edit", file_path=self.code, old_string="a", new_string="b"),
+                           tool_result(FAILED), tool_use("Bash", command="dotnet test"),
+                           tool_result(FAILED.replace("Cancel_AnHourBefore_FreesTheSlot", "Cancel_Twice_Refuses")))
+        held = self.done(again)
+        self.assertEqual(2, held.returncode)
+        self.assertIn("Cancel_Twice_Refuses", held.stderr)
+
+    def test_a_red_summary_with_no_names_says_how_to_get_them(self):
+        self.s.edit(self.code)
+        self.s.test_run("Failed!  - Failed:    21, Passed:   340, Skipped:     0, Total:   361", failed=True)
+        held = self.s.done()
+        self.assertEqual(2, held.returncode)
+        self.assertIn("no test names", held.stderr)
+        self.assertIn("without cutting", held.stderr)
+
+    def test_story_an_agents_baseline_in_another_repo_doesnt_hold_this_one(self):
+        # Given this repo's change ran green, and an agent working in another repo starts with its own red baseline
+        self.s.edit(self.code)
+        self.s.test_run(PASSED, failed=False)
+        helper = Session(self.folder, agent="b12729", cwd="/work/blood-donation-12729")
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(FAILED, failed=True)
+        # Then this repo's turn ends: that run says nothing about this repo
+        self.assertEqual(0, self.s.done().returncode)
+
+    def test_an_agents_green_run_in_another_repo_doesnt_cover_this_change(self):
+        self.s.edit(self.code)
+        helper = Session(self.folder, agent="b12729", cwd="/work/blood-donation-12729")
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(PASSED, failed=False)
+        self.assertEqual(2, self.s.done().returncode)
+
+    def test_an_agents_red_run_in_this_repo_still_counts(self):
+        self.s.edit(self.code)
+        helper = Session(self.folder, agent="e2e2", cwd=f"{REPO}/tests")
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(FAILED, failed=True)
+        self.assertEqual(2, self.s.done().returncode)
+
 
 class Production(unittest.TestCase):
     def test_a_windows_session_with_backslash_paths_and_dotnet_exe(self):
@@ -730,6 +787,52 @@ class StoryGate(unittest.TestCase):
     def test_an_answer_that_hands_nothing_over_is_not_held(self):
         self.built()
         self.assertEqual(0, self.s.done_after("T1 is green; QA checks it next.").returncode)
+
+
+class AgentRunsInWhichRepo(unittest.TestCase):
+    """An agent's test run speaks for the main session's change only when it ran in the same repo."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="which repo ")
+        self.visits, self.donation = (self.git_repo(n) for n in ("visits-service", "blood-donation"))
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def git_repo(self, name):
+        path = os.path.join(self.folder, name)
+        os.makedirs(os.path.join(path, "tests"))
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=path, check=True)
+        return path
+
+    def agent_ran(self, cwd, output, failed):
+        helper = Session(self.folder, agent="b1", cwd=cwd)
+        helper.send = lambda mode, event, env=None: Session.send(helper, mode, {**event, "session_id": "s-2"}, env)
+        helper.test_run(output, failed=failed)
+
+    def test_a_green_run_in_this_repos_test_folder_counts(self):
+        main = MainSession(self.folder, cwd=self.visits)
+        main.edit(os.path.join(self.visits, "src", "CancelVisit.cs"))
+        self.agent_ran(os.path.join(self.visits, "tests"), PASSED, failed=False)
+        self.assertEqual(0, main.done().returncode)
+
+    def test_a_green_run_in_another_git_repo_doesnt(self):
+        main = MainSession(self.folder, cwd=self.visits)
+        main.edit(os.path.join(self.visits, "src", "CancelVisit.cs"))
+        self.agent_ran(self.donation, PASSED, failed=False)
+        self.assertEqual(2, main.done().returncode)
+
+    def test_without_git_a_run_in_the_folder_above_counts(self):
+        main = MainSession(self.folder, cwd="/work/visits-service/src")
+        main.edit("/work/visits-service/src/CancelVisit.cs")
+        self.agent_ran("/work/visits-service", PASSED, failed=False)
+        self.assertEqual(0, main.done().returncode)
+
+    def test_windows_paths_compare_without_case(self):
+        main = MainSession(self.folder, cwd="C:\\Work\\Visits")
+        main.edit("C:\\Work\\Visits\\src\\CancelVisit.cs")
+        self.agent_ran("c:/work/visits/tests", PASSED, failed=False)
+        self.assertEqual(0, main.done().returncode)
 
 
 class Edges(unittest.TestCase):
