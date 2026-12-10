@@ -99,5 +99,9 @@
          memory amplification), and below 2.5.301 also by CVE-2026-48509, CVE-2026-48512 and GHSA-2x83-8g95-xh59.
          Kept at Aspire's own floor so transitive pinning never takes it below a fixed version. -->
     <PackageVersion Include="MessagePack" Version="2.5.307" />
+    <!-- Arrives through Microsoft.IdentityModel.Tokens (JwtBearer, OpenIddict), whose newest release, 8.25.0,
+         still asks for 10.0.2. NuGet's audit flagged 10.0.2 high on 2026-12-10 (GHSA-jhxf-6qff-p2jg). Pinned to
+         the newest 10.0 patch until IdentityModel asks for a fixed version itself. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>

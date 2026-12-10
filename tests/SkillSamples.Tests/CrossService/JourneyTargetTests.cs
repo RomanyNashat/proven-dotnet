@@ -150,7 +150,56 @@ public sealed class JourneyTargetTests
     {
         var act = () => JourneyAccount.FromEnvironment(Read(Dev), "guardian");
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*JOURNEY_TOKEN_GUARDIAN*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*JOURNEY_TOKEN_GUARDIAN*JOURNEY_CALLER_GUARDIAN*");
+    }
+
+    [Fact]
+    [Trait("Kind", "Story")]
+    public void Account_BehindAGateway_SignsInWithTheHeaderTheGatewayWouldSet()
+    {
+        // Given a service that checks no token: its gateway checks it and passes the caller on in a header,
+        // and the journey calls the service directly, as the services call each other
+        var shell = new Dictionary<string, string?>(Dev) { ["JOURNEY_TOKEN_PATIENT"] = null,
+            ["JOURNEY_CALLER_PATIENT"] = "X-Caller-Id: 1000000001" };
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://visits.dev.example.test/visits/1");
+
+        // When the journey signs in as the test account
+        JourneyAccount.FromEnvironment(Read(shell), "patient").SignIn(request);
+
+        // Then the request carries that header, and no bearer token
+        request.Headers.GetValues("X-Caller-Id").Should().Equal("1000000001");
+        request.Headers.Authorization.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("1000000001")]
+    [InlineData(": 1000000001")]
+    [InlineData("X-Caller-Id:")]
+    public void Account_CallerWithoutHeaderAndValue_RefusesNamingTheShape(string caller)
+    {
+        var shell = new Dictionary<string, string?> { ["JOURNEY_CALLER_PATIENT"] = caller };
+
+        var act = () => JourneyAccount.FromEnvironment(Read(shell), "patient");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*'Header-Name: value'*");
+    }
+
+    [Fact]
+    public void Account_TokenAndCallerBoth_RefusesRatherThanGuess()
+    {
+        var shell = new Dictionary<string, string?>(Dev) { ["JOURNEY_CALLER_PATIENT"] = "X-Caller-Id: 1000000001" };
+
+        var act = () => JourneyAccount.FromEnvironment(Read(shell), "patient");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*both*");
+    }
+
+    [Fact]
+    public void Account_ByHeader_PrintedShowsTheHeaderNameAndNeverTheValue()
+    {
+        var shell = new Dictionary<string, string?> { ["JOURNEY_CALLER_PATIENT"] = "X-Caller-Id: 1000000001" };
+
+        $"{JourneyAccount.FromEnvironment(Read(shell), "patient")}".Should().Be("patient (X-Caller-Id)");
     }
 
     [Fact]
