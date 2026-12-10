@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.123 — a journey account with several gateway headers
+- `JOURNEY_CALLER_<ACCOUNT>` takes several headers joined by `;` (`X-Caller-Id: <id>; X-Caller-Birth-Date:
+  <date>`), for a gateway that passes the caller on in more than one. A header set twice, or a part without
+  a name and a value, is refused; printed, the account still shows header names only.
+
 ## 0.3.122 — Microsoft.Bcl.Cryptography pinned past today's advisory
 - NuGet's audit flagged `Microsoft.Bcl.Cryptography` 10.0.2 high (GHSA-jhxf-6qff-p2jg), and every sample
   project stopped restoring. It arrives through `Microsoft.IdentityModel.Tokens`, whose newest release
