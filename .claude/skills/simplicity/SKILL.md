@@ -170,11 +170,16 @@ against this list before it goes out. Each line is the tell, what it looks like,
 
 **In Arabic** the same habits show up in formal words a person wouldn't use in a team message:
 "تجدر الإشارة إلى", "لا يقتصر … بل", "يلعب دورًا محوريًا", "في عالم اليوم", "في الختام". Say it the
-way you'd say it to the team.
+way you'd say it to the team. Phrasing carried over from English reads the same way: "تم إضافة",
+"قام بمراجعة", "من قبل الفريق", "بشكل فعال". In a message written in dialect, a word of written Arabic
+("سوف", "لقد", "الذي", "لكي") stands out, and so does a formal opener ("عزيزي الفريق") or a heading in
+five lines. Mixing Egyptian and Gulf words, Arabic and English terms, or the writer's own spelling is how
+teams write, and is left alone.
 
 **The mechanical ones are checked:** `scripts/tells_check.py FILE --kind commit|doc|message` (or `-` for
 stdin) names each with its line and what to do; code spans and fenced blocks are skipped. `/commit` runs
-it on the drafted message and `doc-review` on the doc. It can't judge the rest of this table: a wrap-up
+it on the drafted message and `doc-review` on the doc; a message for the team (a comment, a reply, a
+Jira update) goes through `--kind message` before it's handed over. It can't judge the rest of this table: a wrap-up
 that repeats the body, three items for rhythm, structure a short note doesn't need.
 
 **When to leave it alone:** a quote, a log line, an error message, a name the team uses, or a term of

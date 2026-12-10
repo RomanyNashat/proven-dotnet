@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.120 — plain Arabic in team messages
+- `tells_check.py` reads phrasing carried over from English in Arabic ("تم إضافة", "قام بمراجعة",
+  "من قبل الفريق", "بشكل فعال"), and with `--kind message` a word of written Arabic inside a dialect
+  message, a formal opener, and headings or bold in a short message. Mixing dialects, Arabic and English,
+  or the writer's own spelling is never flagged.
+- `simplicity`: a message for the team goes through `--kind message` before it's handed over.
+
 ## 0.3.119 — lessons from a coverage raise before a deploy
 - `/full-review --diff` and the coverage of a change now take the diff from `change_diff.py`: the branch
   against its merge base, uncommitted work, and new files not added to git yet. `git diff` left those out,
