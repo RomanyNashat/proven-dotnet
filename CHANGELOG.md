@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.128 — an eval suite run before and after a change
+- New suite EV1 (`tests/evals/suites/ev1.json`): four fix evals, one per kind of work the harness does
+  (review and fix a service, build a desk that refuses abuse, write tests that catch planted bugs, upgrade
+  to .NET 10), three runs each with the whole harness. Hidden tests grade every run.
+- `tools/suite.py` plans the runs, collects one result (cases passed, turns, tokens with subagents, cost,
+  minutes) and reports it beside the committed baseline with the eval gate's rule: a case that passes in
+  fewer runs fails the comparison. Each run that lost points gets a tag saying why: `left-nothing`,
+  `limit`, `error`, `no-build`, `regression`, `missed`.
+- Workflow `eval-suite` runs it by hand, at any ref of the harness, with the same sign-in as live-evals.
+
 ## 0.3.127 — CI on the Python developers run
 - The CI's Python moves from 3.12 to 3.14, the line on the developers' machines; the nightly run takes the
   newest release (`3.x`), so a new Python that breaks a script shows there first.

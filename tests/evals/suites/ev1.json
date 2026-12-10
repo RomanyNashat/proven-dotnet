@@ -1,0 +1,12 @@
+{
+  "name": "EV1",
+  "about": "The harness's fixed check: four kinds of work it is used for, each graded by tests the run can't see.",
+  "arm": "with-proven",
+  "runs": 3,
+  "fixtures": {
+    "fix-labs": "review a service and fix what's wrong (PostgreSQL, JWT, typed HTTP clients)",
+    "fix-abuse": "build a desk that refuses what a cheater, thief or forger tries",
+    "fix-qa": "write the tests for a story; graded by the planted bugs they catch",
+    "fix-upgrade": "move a service to .NET 10 without changing what it does"
+  }
+}
