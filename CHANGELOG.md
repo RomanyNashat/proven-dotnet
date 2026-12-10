@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.117 — the done gate asks once per red run
+- A red run read from the background was found again at every later turn's end and sent each turn back,
+  even turns that ran nothing and changed nothing. The gate now remembers the output it already asked
+  about; a new red run, or a new edit, asks again.
+- A test run made by an agent in another repo (a worktree for another story) no longer counts, red or
+  green, for the change in this one. Same repo means the same git root, or one folder inside the other.
+- When the red output has no test names (only the summary was read, or it was cut), the gate says so and
+  how to get them, instead of "names not in the output".
+
 ## 0.3.116 — journeys on a deployed test environment
 - The same journeys after a deploy, against the test environment's own service URLs (not a gateway), so a
   write in one service is read back through the other's API there. `JourneyTarget` reads where to go from

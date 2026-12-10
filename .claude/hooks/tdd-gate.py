@@ -26,7 +26,8 @@ gate for the main session, wired in settings.json.
   (`.claude/story/<KEY>/ledger.json`) isn't at READY is held once, naming the story's next step.
 - done: the main session, where the developer is there to judge. When production code changed since the
   last green test run, the turn is sent back once, to run the tests or say why not; then it ends. The next
-  edit or test run makes it ask again. Nothing is held back before the code is written.
+  edit or test run makes it ask again; the same output read again at a later turn doesn't, and an agent's
+  run in another repo doesn't count for this one. Nothing is held back before the code is written.
   It also holds a handover: an answer that gives push commands or an MR's text while production code
   changed (in any agent of the session) since code-reviewer last ran is sent back once, to run
   /full-review or say why not. A change that reaches review unreviewed is what reviewers then have to catch.
@@ -263,7 +264,20 @@ def runs_path(event: dict) -> Path:
 
 
 def note_agent_run(event: dict, state: dict) -> None:
-    save(runs_path(event), {"last": state["last"], "failing": state.get("failing", []), "at": time.time()})
+    save(runs_path(event), {"last": state["last"], "failing": state.get("failing", []), "at": time.time(),
+                            "cwd": event.get("cwd") or ""})
+
+
+def same_tree(a: str, b: str) -> bool:
+    """Whether two working folders are the same repo: by their git roots when both have one, else one folder
+    inside the other. An agent's run in another repo (a worktree for another story) says nothing about this one."""
+    roots = [known_failures.repo_root(p) if os.path.isabs(p) else None for p in (a, b)]
+    if all(roots):
+        return roots[0] == roots[1]
+    x, y = (p.replace("\\", "/").rstrip("/") + "/" for p in (a, b))
+    if re.match(r"^[A-Za-z]:/", x) or re.match(r"^[A-Za-z]:/", y):  # no-mutate: both come from one machine, so both or neither
+        x, y = x.lower(), y.lower()  # Windows paths compare without case
+    return x.startswith(y) or y.startswith(x)
 
 
 def catch_up(event: dict, state: dict) -> None:
@@ -273,10 +287,14 @@ def catch_up(event: dict, state: dict) -> None:
         run = json.loads(runs_path(event).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         run = None
-    if run and run.get("at", 0) > state.get("edited_at", 0):  # no-mutate: both are always set by then
+    after = run and run.get("at", 0) > state.get("edited_at", 0)  # no-mutate: both are always set by then
+    if after and (not run.get("cwd") or same_tree(run["cwd"], event.get("cwd") or "")):
         state["last"], state["stale"], state["failing"] = run["last"], False, run.get("failing", [])
     summary = summary_after_last_edit(event)
-    if summary:
+    # The same output read again at a later turn's end is the run already answered for, not a new one.
+    seen = hashlib.sha256(summary.encode()).hexdigest()[:16] if summary else None  # no-mutate: a name's length
+    if summary and seen != state.get("summary_seen"):
+        state["summary_seen"] = seen
         record_run(summary, event.get("cwd") or "", state, baseline=False)
 
 
@@ -339,9 +357,13 @@ def done(event: dict, state: dict) -> int:
                   "A run in the background counts once its output is read; one in an agent, once it ends.",
                   file=sys.stderr)
         else:
-            names = ", ".join(state.get("failing") or []) or "names not in the output"
-            print(f"Done gate: the last `dotnet test` was red ({names}). Fix what the change broke, or say in your "
-                  "answer which of these failed before it. A full `dotnet test` run before the first edit, on a tree "
+            names = ", ".join(state.get("failing") or [])
+            what = (f"was red ({names}). Fix what the change broke, or say in your answer which of these failed before it."
+                    if names else
+                    "was red, and the output read has no test names (only the summary, or the output was cut), so "
+                    "old failures can't be told from new. Run it again without cutting the output (no `| tail`, no "
+                    "`--verbosity quiet`), or say in your answer which failed before the change.")
+            print(f"Done gate: the last `dotnet test` {what} A full `dotnet test` run before the first edit, on a tree "
                   f"with nothing uncommitted, lists what was already red in `{KNOWN_LIST.as_posix()}`.", file=sys.stderr)
         return 2
     flaky = untracked_flaky(state, event.get("cwd") or "") if state["edited"] else []
