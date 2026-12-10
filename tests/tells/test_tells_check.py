@@ -58,6 +58,7 @@ class Tells(unittest.TestCase):
         self.assertIn("-:1: فاتحة رسمية", out)
         self.assertIn('-:2: ترجمة حرفية: "تم إضافة"', out)
         self.assertIn('-:2: فصحى وسط العامية: "سوف"', out)
+        self.assertIn("ترجمة حرفية", hits("لقد قمت بمراجعة الـ PR.\n", "message"))
         self.assertIn('-:3: ترجمة حرفية: "قام ب', out)
 
     def test_story_the_same_message_said_the_way_the_team_talks_passes(self):
