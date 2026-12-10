@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests the /handover helper scripts on throwaway repos and fake Claude session transcripts.
 set -euo pipefail
+# python3 where there is one; PYTHON overrides it (Windows runners, where python3 can be the Store alias).
+PY="${PYTHON:-$(command -v python3 || command -v python)}"
 ROOT="$(git rev-parse --show-toplevel)"
 SCRIPTS="$ROOT/.claude/skills/handover/scripts"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -25,14 +27,14 @@ echo dirty > "$T/work/payment-service/c"
 git -C "$T/work/catalog-api" -c user.email=other@corp.test -c user.name=Other commit -q --allow-empty -m "someone else"
 
 echo "== discover_repos.py"
-out="$(python3 "$SCRIPTS/discover_repos.py" "$T/work" --since 2026-06-01)"; echo "$out"
+out="$("$PY" "$SCRIPTS/discover_repos.py" "$T/work" --since 2026-06-01)"; echo "$out"
 check  "$out" "with your commits since 2026-06-01: 2" discover
 check  "$out" "payment-service" discover
 check  "$out" "orders-pg" discover
 check  "$out" "1 other repo(s) with no commits from you" discover
 absent "$out" "catalog-api" discover
-json="$(python3 "$SCRIPTS/discover_repos.py" "$T/work" --since 2026-06-01 --json)"
-python3 - "$json" <<'PY'
+json="$("$PY" "$SCRIPTS/discover_repos.py" "$T/work" --since 2026-06-01 --json)"
+"$PY" - "$json" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1]); p = next(r for r in d["mine"] if r["name"] == "payment-service")
 assert p["my_commits"] == 2 and p["uncommitted_files"] == 1 and p["branch"] == "feat/PAY-12-refunds", p
@@ -55,7 +57,7 @@ cat > "$P/b/s3.jsonl" <<J
 J
 
 echo "== extract_sessions.py"
-out="$(python3 "$SCRIPTS/extract_sessions.py" --repo "$L/payment-service" --since 2026-06-01 --projects-dir "$P")"; echo "$out"
+out="$("$PY" "$SCRIPTS/extract_sessions.py" --repo "$L/payment-service" --since 2026-06-01 --projects-dir "$P")"; echo "$out"
 check  "$out" "2 found" extract
 check  "$out" "Files edited: src/Refund.cs" extract
 check  "$out" "Decided idempotency key" extract
@@ -68,6 +70,6 @@ absent "$out" "HUGE OUTPUT" extract
 absent "$out" "subagent noise" extract
 absent "$out" "ignore me" extract
 absent "$out" "unrelated payment-service mention" extract
-out="$(python3 "$SCRIPTS/extract_sessions.py" --repo "$L/catalog-api" --since 2026-06-01 --projects-dir "$P")"
+out="$("$PY" "$SCRIPTS/extract_sessions.py" --repo "$L/catalog-api" --since 2026-06-01 --projects-dir "$P")"
 check "$out" "0 found" "extract (catalog-api)"
 echo "All handover script checks passed."

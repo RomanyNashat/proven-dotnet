@@ -231,9 +231,21 @@ jobs:
         run: python3 tools/ci/changed-since-eval.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   hooks:
-    name: Hooks
-    runs-on: ubuntu-26.04
+    # The hooks run on the developer's machine on every turn, and that machine is often Windows.
+    # The Linux run keeps the name the main branch's ruleset requires.
+    name: ${{ matrix.os == 'windows-latest' && 'Hooks (windows-latest)' || 'Hooks' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHON: python
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

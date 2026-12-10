@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.126 — the hooks and the samples tested on Windows too
+- The hooks job runs on Windows as well as Linux: the hooks run on the developer's machine on every turn.
+  Its test scripts find Python the same way on both (`PYTHON`, else `python3`, else `python`).
+- skill-samples gets a Windows job for the 46 sample classes (343 tests) that need no database, broker,
+  cache or nginx, listed in `tests/windows-samples.txt` (found by running every sample with no service up).
+  The samples that need a service stay on Linux, where they run against the real thing.
+
 ## 0.3.125 — collections for an API client, from the spec and the journeys
 - New skill `api-collections`: `make_collections.py openapi` writes a collection per service from its
   OpenAPI document (a request per operation, path variables, a body from the schema, tests for the

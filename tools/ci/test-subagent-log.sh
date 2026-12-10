@@ -2,6 +2,8 @@
 # Self-test for .claude/hooks/subagent-log.py: counts tool calls and Roslyn calls from a transcript,
 # survives a missing transcript and bad input, records no content.
 set -euo pipefail
+# python3 where there is one; PYTHON overrides it (Windows runners, where python3 can be the Store alias).
+PY="${PYTHON:-$(command -v python3 || command -v python)}"
 cd "$(dirname "$0")/../.."
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
 export HOME="$t" USERPROFILE="$t"
@@ -13,12 +15,12 @@ cat > "$t/transcript.jsonl" <<'JSONL'
 not json
 {"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__proven-roslyn__find_references","input":{}}]}}
 JSONL
-echo "{\"agent_type\":\"code-reviewer\",\"agent_transcript_path\":\"$t/transcript.jsonl\"}" | python3 .claude/hooks/subagent-log.py
-echo '{"agent_type":"planner"}' | python3 .claude/hooks/subagent-log.py
-echo 'garbage' | python3 .claude/hooks/subagent-log.py
+echo "{\"agent_type\":\"code-reviewer\",\"agent_transcript_path\":\"$t/transcript.jsonl\"}" | "$PY" .claude/hooks/subagent-log.py
+echo '{"agent_type":"planner"}' | "$PY" .claude/hooks/subagent-log.py
+echo 'garbage' | "$PY" .claude/hooks/subagent-log.py
 log="$t/.claude/proven/agent-runs.log"
 [ "$(wc -l < "$log")" -eq 2 ] || fail "expected 2 lines: $(cat "$log")"
-python3 - "$log" <<'PY' || exit 1
+"$PY" - "$log" <<'PY' || exit 1
 import json, sys
 a, b = [json.loads(l) for l in open(sys.argv[1])]
 assert a["agent"] == "code-reviewer" and a["tools"] == 4 and a["roslyn"] == 3, a
