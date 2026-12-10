@@ -101,11 +101,12 @@ is connected), then ask the developer. If none of those answer it, say so and as
 
 ## Shell portability — assume Windows too
 
-Many developers run **Windows PowerShell without Git Bash**. Avoid GNU-only forms in anything Claude is
-told to run (`date -d`, `sed -E` quirks, `<(...)`, `${VAR//x/y}`, `$'...'`); prefer portable ones like
+Many run **Windows PowerShell without Git Bash**. Avoid GNU-only forms in anything to run
+(`date -d`, `sed -E`, `<(...)`, `${VAR//x/y}`, `$'...'`); use portable forms like
 `git log --since='14 days ago'`. Config paths use forward slashes; a `.ps1` run from config needs
-`-ExecutionPolicy Bypass`. A Windows path in Python written in a heredoc or `python -c` loses its
-backslashes: write the script to a file, and after a bulk edit scan for control characters.
+`-ExecutionPolicy Bypass`. Hand over commands that start `cd <repo path>`. A Windows path in Python
+in a heredoc or `python -c` loses its backslashes: write the script to a file, and after a bulk edit scan
+for control chars.
 
 ## Task list — keep it live on multi-step work
 

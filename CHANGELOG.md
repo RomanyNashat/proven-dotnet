@@ -3,6 +3,18 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.119 — lessons from a coverage raise before a deploy
+- `/full-review --diff` and the coverage of a change now take the diff from `change_diff.py`: the branch
+  against its merge base, uncommitted work, and new files not added to git yet. `git diff` left those out,
+  so nine new test files weren't in the review. It writes UTF-8 on every shell.
+- `/coverage` runs `coverage_ready.py` first: a test project without `coverlet.collector` runs green and
+  measures nothing, so its code read as uncovered and a quality gate failed for no reason a test showed.
+  The analyst names those projects and asks before measuring.
+- When `coverage-analyst` finds a probable bug on a branch that isn't pushed, it offers to fix it now with
+  `tdd-guide` before a skipped test with an issue number.
+- A command handed to the developer starts with `cd <repo path>`.
+- `msbuild`: no `--` inside an XML comment; it breaks the project file.
+
 ## 0.3.118 — coverage of a change finds Coverlet's files on Windows
 - `changed_uncovered.py` reported a changed file as "not in the coverage report" when its lines had hits.
   Coverlet writes each filename relative to a `<source>` root below the repo (`C:\...\repo\src\`), and

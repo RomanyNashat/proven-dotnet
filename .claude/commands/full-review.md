@@ -16,10 +16,14 @@ branch, a merge request or "my changes"), it reviews **the change**, and everyth
 mode:
 
 1. **Get the change, read-only.** The base is the branch the change merges into (`origin/main` unless the
-   developer names another). This form includes uncommitted work, and works in PowerShell and bash:
+   developer names another). This includes uncommitted work and new files not added to git yet, writes
+   UTF-8, and works in PowerShell and bash:
    ```
-   git diff -U0 $(git merge-base origin/main HEAD) --output=change.diff
+   python ~/.claude/skills/test-coverage/scripts/change_diff.py --base origin/main --out change.diff
    ```
+   Without the script, `git diff -U0 $(git merge-base origin/main HEAD) --output=change.diff` gives the
+   same diff but leaves out files git doesn't track yet: list them (`git status --short`) and review them
+   whole.
 2. **The scan takes the diff:** add `--diff change.diff`. It marks each finding `changed` or `touched` and
    only counts the rest.
 3. **Each reviewer gets the diff and the list of changed files.** It reads the changed files whole, and
