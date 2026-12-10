@@ -66,5 +66,40 @@ class ChangedUncoveredTests(unittest.TestCase):
             report.unlink()
 
 
+class CoverletPathsOnWindows(unittest.TestCase):
+    """Coverlet writes each class's filename relative to a `<source>` root, which on Windows is a drive path
+    below the repo (`C:\\...\\repo\\src\\`), while the diff names files from the repo root (`src/...`)."""
+
+    def report(self, name, source, filename_of):
+        xml = REPORT.read_text(encoding="utf-8")
+        xml = xml.replace("<packages>", f"<sources><source>{source}</source></sources>\n  <packages>")
+        for path in ("Billing/InvoiceCalculator.cs", "Booking/SlotService.cs", "Booking/SlotRules.cs"):
+            xml = xml.replace(f'filename="src/{path}"', f'filename="{filename_of(path)}"')
+        report = FIXTURE / name
+        report.write_text(xml, encoding="utf-8")
+        self.addCleanup(report.unlink)
+        return {r[0]: r for r in changed_uncovered.analyse(DIFF.read_text(encoding="utf-8"), report)}
+
+    def test_story_a_changed_file_with_hits_is_found_under_the_source_root(self):
+        # Given a Windows run: the root is the repo's src folder and filenames are relative to it, with backslashes
+        rows = self.report("windows.cobertura.xml", "C:\\Users\\dev\\repos\\clinic\\src\\", lambda p: p.replace("/", "\\"))
+        # When the change touches files the tests ran
+        # Then they are measured, not reported as missing from the report
+        self.assertEqual((2, 1), rows["src/Billing/InvoiceCalculator.cs"][1:3])
+        self.assertEqual((1, 1), rows["src/Booking/SlotRules.cs"][1:3])
+        self.assertEqual((None, None), rows["src/Booking/Waitlist.cs"][1:3])  # still not loaded by any test
+
+    def test_production_windows_paths_differ_from_the_diff_only_in_case(self):
+        rows = self.report("windows-case.cobertura.xml", "c:\\users\\dev\\repos\\clinic\\SRC\\",
+                           lambda p: p.lower().replace("/", "\\"))
+        self.assertEqual((2, 1), rows["src/Billing/InvoiceCalculator.cs"][1:3])
+
+    def test_on_linux_the_root_is_joined_too_and_case_still_counts(self):
+        rows = self.report("linux-root.cobertura.xml", "/home/dev/repos/clinic/src/", lambda p: p)
+        self.assertEqual((1, 1), rows["src/Booking/SlotRules.cs"][1:3])
+        rows = self.report("linux-case.cobertura.xml", "/home/dev/repos/clinic/src/", lambda p: p.lower())
+        self.assertEqual((None, None), rows["src/Booking/SlotRules.cs"][1:3])
+
+
 if __name__ == "__main__":
     unittest.main()

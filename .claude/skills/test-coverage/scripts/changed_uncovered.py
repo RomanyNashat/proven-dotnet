@@ -35,13 +35,24 @@ def changed_lines(diff_text):
             if p.endswith(".cs") and not TEST_PATH.search(p) and lines}
 
 
+WINDOWS = re.compile(r"^[A-Za-z]:/")
+
+
 def coverage(report_path):
-    """{normalized filename: {line: (hits, method)}}."""
-    files = {}
-    for cls in ET.parse(report_path).getroot().iter("class"):
+    """{filename: {line: (hits, method)}}, each filename also under every `<source>` root it may sit below.
+
+    Coverlet writes filenames relative to a root (`C:\\...\\repo\\src\\` on Windows), while the diff names
+    files from the repo root, so a filename alone can be shorter than the diff's path."""
+    root = ET.parse(report_path).getroot()
+    sources = [s.text.strip().replace("\\", "/").rstrip("/") for s in root.iter("source") if (s.text or "").strip()]
+    files, by_file = {}, {}
+    for cls in root.iter("class"):
         filename = cls.get("filename", "").replace("\\", "/")
         owner = re.sub(r"/<([^>]+)>[a-z]__\d+$", r".\1", cls.get("name", ""))
-        lines = files.setdefault(filename, {})
+        lines = by_file.setdefault(filename, {})
+        absolute = filename.startswith("/") or WINDOWS.match(filename)
+        for name in [filename] + ([] if absolute else [f"{source}/{filename}" for source in sources]):
+            files.setdefault(name, lines)
         for method in cls.iter("method"):
             name = method.get("name", "")
             label = owner if name == "MoveNext" else f"{owner}.{name}"
@@ -53,7 +64,13 @@ def coverage(report_path):
 
 
 def find(files, path):
-    return next((lines for name, lines in files.items() if name == path or name.endswith("/" + path)), None)
+    """The measured lines of a diff path: a filename that is it, or ends with it. A Windows path matches in
+    any case, as the file system does."""
+    for name, lines in files.items():
+        a, b = (name.lower(), path.lower()) if WINDOWS.match(name) else (name, path)
+        if a == b or a.endswith("/" + b):
+            return lines
+    return None
 
 
 def analyse(diff_text, report_path):

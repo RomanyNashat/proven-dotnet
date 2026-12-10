@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.118 — coverage of a change finds Coverlet's files on Windows
+- `changed_uncovered.py` reported a changed file as "not in the coverage report" when its lines had hits.
+  Coverlet writes each filename relative to a `<source>` root below the repo (`C:\...\repo\src\`), and
+  the diff names it from the repo root (`src/...`). Each filename is now also read under every root in the
+  report, and a Windows path matches in any case, as the file system does.
+
 ## 0.3.117 — the done gate asks once per red run
 - A red run read from the background was found again at every later turn's end and sent each turn back,
   even turns that ran nothing and changed nothing. The gate now remembers the output it already asked
