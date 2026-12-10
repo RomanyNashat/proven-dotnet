@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.122 — Microsoft.Bcl.Cryptography pinned past today's advisory
+- NuGet's audit flagged `Microsoft.Bcl.Cryptography` 10.0.2 high (GHSA-jhxf-6qff-p2jg), and every sample
+  project stopped restoring. It arrives through `Microsoft.IdentityModel.Tokens`, whose newest release
+  (8.25.0) still asks for 10.0.2, so it is pinned to 10.0.16 with the advisory beside the pin.
+
 ## 0.3.121 — a journey account for a service behind a gateway
 - `JourneyAccount` also signs in with `JOURNEY_CALLER_<ACCOUNT>` (`Header-Name: value`): for a service that
   leaves the token to its gateway and takes the caller from a header the gateway sets, called directly as
