@@ -220,7 +220,7 @@ jobs:
           filter="$(tr -d '\r' < tests/windows-samples.txt | grep -vE '^(#|$)' | sed 's/.*/FullyQualifiedName~&./' | paste -sd'|')"
           dotnet test tests/SkillSamples.Tests -c Release --no-build --filter "($filter)&Kind!=Production&Kind!=NoIcu" \
             --logger "console;verbosity=normal" | tee test.log
-          grep -qE 'Passed!.*Total: *[1-9]' test.log || { echo "::error::no sample ran on Windows"; exit 1; }
+          grep -qE '(Passed:|Passed!.*Passed:) +[1-9]' test.log || { echo "::error::no sample ran on Windows"; exit 1; }
 
   done:
     # The one check main requires from this workflow: it passes when every job passed or was skipped.
