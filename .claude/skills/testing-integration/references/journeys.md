@@ -144,6 +144,7 @@ export JOURNEY_URL_VISITS=https://visits.dev.example.test JOURNEY_URL_REFUNDS=ht
 export JOURNEY_TOKEN_PATIENT=...   # the test account's token, from wherever the team keeps it; never committed
 # or, for a service that leaves the token to its gateway and takes the caller from a header:
 # export JOURNEY_CALLER_PATIENT='X-Caller-Id: <the test account's id>'
+# several headers, joined by ';': 'X-Caller-Id: <id>; X-Caller-Birth-Date: <date>'
 dotnet test --filter "Journey=Deployed"
 ```
 
@@ -217,7 +218,7 @@ public sealed class JourneyTarget
 
 Each service gets a named client with a timeout and the evidence handler (`AddHttpMessageHandler`), and
 signs in as a `JourneyAccount`: `JOURNEY_TOKEN_<ACCOUNT>` as a bearer token, or `JOURNEY_CALLER_<ACCOUNT>`
-(`Header-Name: value`) where a gateway checks the token and passes the caller on in a header, so the
+(`Header-Name: value`, several joined by `;`) where a gateway checks the token and passes the caller on in a header, so the
 service, called directly, reads that header instead. Neither is ever printed. What the
 journey writes it registers to take back as soon as it is written, and the test class takes it all back in
 its `DisposeAsync`, newest first, even when the journey went red; whatever couldn't be taken back is named

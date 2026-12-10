@@ -171,10 +171,42 @@ public sealed class JourneyTargetTests
         request.Headers.Authorization.Should().BeNull();
     }
 
+    [Fact]
+    [Trait("Kind", "Story")]
+    public void Account_GatewaySetsSeveralHeaders_SignsInWithEachOfThem()
+    {
+        // Given a gateway that passes the caller on in several headers (their id and their date of birth),
+        // and a service that reads both
+        var shell = new Dictionary<string, string?> {
+            ["JOURNEY_CALLER_GUARDIAN"] = "X-Caller-Id: 1000000001; X-Caller-Birth-Date: 1990-01-31" };
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://visits.dev.example.test/visits/1");
+
+        // When the journey signs in as the test account
+        var account = JourneyAccount.FromEnvironment(Read(shell), "guardian");
+        account.SignIn(request);
+
+        // Then the request carries each header once, and printed it names them without a value
+        request.Headers.GetValues("X-Caller-Id").Should().Equal("1000000001");
+        request.Headers.GetValues("X-Caller-Birth-Date").Should().Equal("1990-01-31");
+        $"{account}".Should().Be("guardian (X-Caller-Id, X-Caller-Birth-Date)");
+    }
+
+    [Fact]
+    public void Account_SameHeaderTwice_RefusesNamingIt()
+    {
+        var shell = new Dictionary<string, string?> { ["JOURNEY_CALLER_PATIENT"] = "X-Caller-Id: 1; x-caller-id: 2" };
+
+        var act = () => JourneyAccount.FromEnvironment(Read(shell), "patient");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*sets x-caller-id twice*");
+    }
+
     [Theory]
     [InlineData("1000000001")]
     [InlineData(": 1000000001")]
     [InlineData("X-Caller-Id:")]
+    [InlineData("X-Caller-Id: 1000000001; 1990-01-31")]
+    [InlineData(" ; ")]
     public void Account_CallerWithoutHeaderAndValue_RefusesNamingTheShape(string caller)
     {
         var shell = new Dictionary<string, string?> { ["JOURNEY_CALLER_PATIENT"] = caller };
