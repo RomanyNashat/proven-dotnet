@@ -3,6 +3,10 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.127 — CI on the Python developers run
+- The CI's Python moves from 3.12 to 3.14, the line on the developers' machines; the nightly run takes the
+  newest release (`3.x`), so a new Python that breaks a script shows there first.
+
 ## 0.3.126 — the hooks and the samples tested on Windows too
 - The hooks job runs on Windows as well as Linux: the hooks run on the developer's machine on every turn.
   Its test scripts find Python the same way on both (`PYTHON`, else `python3`, else `python`).
