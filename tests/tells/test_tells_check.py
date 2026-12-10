@@ -47,6 +47,41 @@ class Stories(unittest.TestCase):
 
 
 class Tells(unittest.TestCase):
+    def test_story_a_team_message_in_dialect_drifts_into_formal_arabic(self):
+        # Given a reply drafted for the developer to send the team, in Egyptian with English terms
+        draft = ("عزيزي الفريق،\n"
+                 "تم إضافة الـ retry في الـ SMS client، وده سوف يقلل الـ failures بشكل كبير.\n"
+                 "الـ PR اللي قام بمراجعته الـ lead لسه مش متعمله merge علشان الـ pipeline.\n")
+        # When it is checked as a message
+        out = hits(draft, "message")
+        # Then the formal opener, the translated phrasing and the formal word in dialect are each named
+        self.assertIn("-:1: فاتحة رسمية", out)
+        self.assertIn('-:2: ترجمة حرفية: "تم إضافة"', out)
+        self.assertIn('-:2: فصحى وسط العامية: "سوف"', out)
+        self.assertIn("ترجمة حرفية", hits("لقد قمت بمراجعة الـ PR.\n", "message"))
+        self.assertIn('-:3: ترجمة حرفية: "قام ب', out)
+
+    def test_story_the_same_message_said_the_way_the_team_talks_passes(self):
+        # Mixed Egyptian and Gulf words, English terms, the writer's own spelling: none of it is a tell
+        plain = ("ضفت الـ retry في الـ SMS client، فالـ failures هتقل آوي.\n"
+                 "الـ PR إلي راجعه الليد لسا ما اتعملوش merge علشان الـ pipeline، وش رأيك نستنى؟\n"
+                 "تم الميرج بالمناسبة، والتيم كله عارف كدا.\n")
+        done = run(plain, "message")
+        self.assertEqual((0, ""), (done.returncode, done.stdout.decode("utf-8")))
+
+    def test_formal_words_count_only_inside_dialect(self):
+        # In a formal Arabic doc, "الذي" is the language itself; in an Egyptian message it is drift.
+        self.assertNotIn("فصحى وسط العامية", hits("هذا الملف الذي يصف الخدمة.\n", "message"))
+        self.assertIn("فصحى وسط العامية", hits("الملف ده الذي فيه الكونفيج مش موجود عندي.\n", "message"))
+        self.assertNotIn("فصحى وسط العامية", hits("الملف ده الذي فيه الكونفيج مش موجود عندي.\n", "doc"))
+
+    def test_headings_and_bold_in_a_short_message(self):
+        short = "## التحديث\nالـ **build** عدى، وفاضل الـ review بس.\n"
+        self.assertIn("عناوين أو bold في رسالة قصيرة", hits(short, "message"))
+        self.assertNotIn("عناوين أو bold في رسالة قصيرة", hits(short, "doc"))
+        long_doc = "## التحديث\n" + "".join(f"سطر {i} من التقرير.\n" for i in range(15))
+        self.assertNotIn("عناوين أو bold في رسالة قصيرة", hits(long_doc, "message"))
+
     def test_each_sentence_level_tell(self):
         cases = {
             "It's worth noting that the job retries.": "announcing the point",

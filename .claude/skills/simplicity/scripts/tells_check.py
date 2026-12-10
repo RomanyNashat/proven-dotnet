@@ -62,7 +62,20 @@ TELLS = [
     ("ختام يكرر الكلام", r"(^|\n)\s*(في الختام|ختاماً|ختامًا|وفي النهاية)", "اقف لما الكلام يخلص", ("doc", "message")),
     ("تضخيم", r"(يلعب دوراً (محورياً|حيوياً|أساسياً)|يلعب دورًا (محوريًا|حيويًا|أساسيًا)|حجر الأساس|في عالم اليوم)",
      "قل بيعمل إيه بالظبط", None),
+    # Phrasing carried over from English: "was added", "carried out", "by", "in a ... way".
+    ("ترجمة حرفية", r"(?<!\w)(تم (إضافة|اضافة|تعديل|إنشاء|انشاء|تحديث|تنفيذ|حذف|إرسال|ارسال|رفع|دمج|حل|إصلاح|اصلاح|عمل)"
+     r"|(قام|قامت|قاموا|قمت|قمنا) ب\w*|من قبل (الفريق|المستخدم|النظام|ال\w+)|بشكل (كبير|فعال|فعّال|سلس|ملحوظ|ملموس|احترافي|دقيق))(?!\w)",
+     "قولها زي ما بتتقال: ضفت، عدّلنا، الليد راجعه، هتقل آوي", None),
 ]
+# Words of written Arabic that stand out inside a dialect message. Mixing Egyptian and Gulf, Arabic and
+# English, or the writer's own spelling is how the team writes, and is never flagged.
+FORMAL_WORDS = ("سوف", "لقد", "لكي", "ليس", "الذي", "التي", "الذين", "ذلك", "لم يتم")
+DIALECT_WORDS = ("ده", "دي", "دا", "كدا", "كده", "عايز", "عاوز", "مش", "إيه", "ايه", "فين", "ليه", "بتاع", "بتاعت",
+                 "بتاعة", "دلوقتي", "علشان", "عشان", "احنا", "إحنا", "اللي", "إلي", "الي", "ازاي", "إزاي", "برضو", "بقا",
+                 "خلاص", "وش", "ايش", "إيش", "زين", "الحين", "ابغى", "أبغى", "يبي", "لسا", "لسه")
+FORMAL_OPENER = re.compile(r"^\s*(عزيزي|عزيزتي|السادة|تحية طيبة|نود (إعلامكم|اعلامكم|إفادتكم|افادتكم)|يسعدني|أود أن|"
+                           r"اود ان|أتمنى أن (تكون|تكونوا) بخير|آمل أن)")
+SHORT_MESSAGE = 12
 COMPILED = [(name, re.compile(rx, re.I | re.M), fix, kinds) for name, rx, fix, kinds in TELLS]
 DASH = "—"
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -93,10 +106,41 @@ def check(text: str, kind: str) -> list[tuple[int, str, str, str]]:
             for m in rx.finditer(line):
                 hits.append((n, name, m.group().strip(), fix))
                 break
+    if kind == "message":
+        hits += arabic_message(lines)
     hits += dash_hits(lines)
     hits += same_openings(lines)
     hits += bold_labels(lines)
     return sorted(hits)
+
+
+def _word(word: str) -> re.Pattern:
+    return re.compile(rf"(?<!\w){re.escape(word)}(?!\w)")
+
+
+FORMAL_RX = [(w, _word(w)) for w in FORMAL_WORDS]
+DIALECT_RX = [_word(w) for w in DIALECT_WORDS]
+
+
+def arabic_message(lines: list[tuple[int, str]]) -> list[tuple[int, str, str, str]]:
+    """A message to the team: a formal opener, written Arabic inside dialect, headings or bold in a short one."""
+    hits = []
+    text = "\n".join(line for _, line in lines)
+    spoken = sum(1 for rx in DIALECT_RX if rx.search(text)) >= 2
+    first = next(((n, line) for n, line in lines if line.strip()), None)
+    if first and FORMAL_OPENER.match(first[1]):
+        hits.append((first[0], "فاتحة رسمية", FORMAL_OPENER.match(first[1]).group().strip(), "ادخل في الموضوع على طول"))
+    for n, line in lines:
+        if spoken:
+            found = next((w for w, rx in FORMAL_RX if rx.search(line)), None)
+            if found:
+                hits.append((n, "فصحى وسط العامية", found, "الكلمة إلي بتتقال: هـ، خلاص، علشان، مش، إلي، ده"))
+    written = [(n, line) for n, line in lines if line.strip()]
+    if len(written) <= SHORT_MESSAGE:
+        marked = next((n for n, line in written if re.match(r"^\s*#{1,6}\s", line) or "**" in line), None)
+        if marked:
+            hits.append((marked, "عناوين أو bold في رسالة قصيرة", "# / **", "كلام عادي، زي ما بتكتب للتيم"))
+    return hits
 
 
 def dash_hits(lines: list[tuple[int, str]]) -> list[tuple[int, str, str, str]]:
