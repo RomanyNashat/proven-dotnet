@@ -23,7 +23,8 @@ On Windows: `py -3 "$HOME\.claude\skills\known-traps\scripts\scan_traps.py" C:\s
 - One table per service: severity, `file:line`, what, the fix, and the skill whose test proves it.
 - `--json` for a machine-readable result; `--fail-on critical` (or `warning`) sets exit code 1, so a
   pipeline can use it as a gate.
-- **Reviewing a merge request:** `git diff -U0 origin/main...HEAD --output=change.diff`, then add
+- **Reviewing a merge request:** `python ~/.claude/skills/test-coverage/scripts/change_diff.py --out
+  change.diff` (new files not in git yet included), then add
   `--diff change.diff`. Each finding is marked `changed` (on a line the change adds or edits) or
   `touched` (in a file the change edits; read it to see whether the change takes part); findings outside
   the change are counted, not listed, and `--fail-on` ignores them. A merge request isn't blocked by a

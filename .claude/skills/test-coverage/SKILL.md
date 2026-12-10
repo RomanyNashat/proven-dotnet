@@ -22,6 +22,17 @@ agent's test-first mandate.
 
 ### 1.1 Run Coverlet
 
+**First, check each test project can be measured:**
+
+```bash
+python ~/.claude/skills/test-coverage/scripts/coverage_ready.py .
+```
+
+`--collect:"XPlat Code Coverage"` needs `coverlet.collector` in every test project. A project without it
+still runs green and writes no coverage, so its code reads as uncovered and a gate downstream fails for a
+reason no test shows. The script names those projects (and the ones with only `coverlet.msbuild`).
+Adding the package is the developer's call: say which projects and stop before measuring.
+
 The stack already uses Coverlet with Cobertura output (see `skills/code-quality/`). Run:
 
 ```bash
@@ -122,9 +133,12 @@ out. The script and its rules are tested in CI against a fixture report.
 merge request, check the change itself:
 
 ```bash
-git diff -U0 origin/main...HEAD --output=change.diff
+python ~/.claude/skills/test-coverage/scripts/change_diff.py --base origin/main --out change.diff
 python ~/.claude/skills/test-coverage/scripts/changed_uncovered.py change.diff ./coverage/<run>/coverage.cobertura.xml --min 80
 ```
+
+`change_diff.py` writes the branch's change against its merge base, with uncommitted work and the new
+files not added to git yet (`git diff` alone leaves those out, so a new class and its tests went unseen).
 
 It lists, per changed file, how many of the changed lines the report measures are covered, and the
 uncovered ones by method. Comments and braces don't count, test files and non-C# files are left out,

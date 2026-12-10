@@ -220,6 +220,7 @@ artifact.
 ## Rules
 
 - Shared settings in `Directory.Build.props`; a nested one imports its parent first.
+- No `--` inside an XML comment (`<!-- run with --no-restore -->` breaks the project file): reword it.
 - Outputs through `UseArtifactsOutput` with an explicit `ArtifactsPath`; never one `obj` or `bin` for
   several projects.
 - No `PackageReference` in `Directory.Build.props` or `.targets`. `GlobalPackageReference` for analyzers.

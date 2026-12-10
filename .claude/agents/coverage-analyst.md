@@ -44,6 +44,8 @@ tdd-guide.
 
 ### Step 1 — Measure
 Run coverage collection and parse the results. Follow `skills/test-coverage/` §1.
+- Run `coverage_ready.py` first. A test project without `coverlet.collector` measures nothing: name it
+  and ask before measuring (adding the package changes test configuration).
 - Run `dotnet test --collect:"XPlat Code Coverage"` (or the MSBuild variant)
 - Parse the Cobertura XML: overall line-rate, branch-rate, per-class, per-method, uncovered lines
 - Count test files, test cases, test projects
@@ -75,6 +77,9 @@ After the developer approves and exits Plan Mode:
 - For any behavior that looks like a bug: do NOT silently assert it as correct. Flag it and let
   the developer choose between asserting correct behavior (test fails, documents the bug) or
   characterizing current behavior with a clear comment.
+- When the branch isn't pushed yet (no upstream, or ahead of it: `git status -sb`), offer first to fix
+  it now: the failing test goes to `tdd-guide`, which makes it pass. A skipped test with an issue
+  number is for a bug that has to wait.
 - Re-run coverage and confirm the target was hit; report the new numbers.
 
 ## Rules
