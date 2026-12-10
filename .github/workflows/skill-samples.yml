@@ -180,11 +180,53 @@ jobs:
           PG_URL: Host=localhost;Username=postgres;Password=postgres;Database=postgres
           MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Samples-2026!;Encrypt=True;TrustServerCertificate=True
 
+  windows:
+    # The developers' machines are Windows: the samples that need no service run there too, so a sample that
+    # only works on Linux (a path, a culture, a time zone id, a line ending) fails here first.
+    name: Skill samples (Windows, no services)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('tests/Directory.Packages.props', 'tests/SkillSamples.Tests/*.csproj', 'tests/SkillSamples.OrdersApi/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Every listed class still exists
+        run: |
+          missing=0
+          while read -r cls; do
+            cls="${cls%$'\r'}"   # a Windows checkout ends each line with CR
+            case "$cls" in ''|'#'*) continue;; esac
+            name="${cls##*.}"
+            grep -rqE --include=*.cs "class ${name}\b" tests || { echo "::error::tests/windows-samples.txt lists $cls, which no longer exists"; missing=1; }
+          done < tests/windows-samples.txt
+          exit "$missing"
+      - name: Build the samples
+        run: dotnet build tests/SkillSamples.Tests -c Release
+      - name: Run the samples that need no service
+        run: |
+          filter="$(tr -d '\r' < tests/windows-samples.txt | grep -vE '^(#|$)' | sed 's/.*/FullyQualifiedName~&./' | paste -sd'|')"
+          dotnet test tests/SkillSamples.Tests -c Release --no-build --filter "($filter)&Kind!=Production&Kind!=NoIcu" \
+            --logger "console;verbosity=normal" | tee test.log
+          grep -qE '(Passed:|Passed!.*Passed:) +[1-9]' test.log || { echo "::error::no sample ran on Windows"; exit 1; }
+
   done:
     # The one check main requires from this workflow: it passes when every job passed or was skipped.
     name: "Skill samples: done"
     if: always()
-    needs: [changes, samples]
+    needs: [changes, samples, windows]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

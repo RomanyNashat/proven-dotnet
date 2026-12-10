@@ -97,6 +97,9 @@ public sealed class JourneyEvidence(string file, TimeProvider time, IEnumerable<
         {
             ["at"] = sentAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
             ["method"] = request.Method.Method,
+            // The host says which service answered (the file stays on the developer's machine); a collection
+            // made from it names the service, never the host.
+            ["host"] = request.RequestUri?.Host,
             ["url"] = request.RequestUri?.PathAndQuery,
             ["requestHeaders"] = Headers(request.Headers),
             ["requestBody"] = Body(requestBody),
@@ -147,6 +150,9 @@ export JOURNEY_TOKEN_PATIENT=...   # the test account's token, from wherever the
 # several headers, joined by ';': 'X-Caller-Id: <id>; X-Caller-Birth-Date: <date>'
 dotnet test --filter "Journey=Deployed"
 ```
+
+Each line of evidence names the host that answered, so `api-collections` can turn a journey's evidence into a
+collection the team imports, with the service named and never the host.
 
 A service takes the four files into its own test project (`JourneyTarget`, `JourneyAccount`,
 `JourneyCleanup`, `JourneyEvidence`, from `tests/SkillSamples.Tests/CrossService/`) and names its deployed

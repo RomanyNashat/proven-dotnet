@@ -118,6 +118,15 @@ jobs:
           [ "$rc" -le 1 ] || exit "$rc"
       - name: CPM move check (msbuild)
         run: python -m unittest discover tests/cpm -v
+      # The collections make_collections.py writes are run for real with newman (from its lockfile) against a
+      # small API the test starts: requests, chained ids and schema tests, on both OSes.
+      - name: API collections (make_collections.py, run with newman)
+        shell: bash
+        run: |
+          npm ci --prefix tools/ci/newman --no-fund --no-audit
+          if [ "$RUNNER_OS" = Windows ]; then export NEWMAN="$PWD/tools/ci/newman/node_modules/.bin/newman.cmd"
+          else export NEWMAN="$PWD/tools/ci/newman/node_modules/.bin/newman"; fi
+          python -m unittest discover tests/collections -v
       # The coverage scripts run on the laptop (a Windows path in a Cobertura file broke them once).
       - name: Coverage scripts (change_diff, changed_uncovered, coverage_ready, coverage_risk)
         run: python -m unittest discover tests/coverage -v
@@ -222,9 +231,21 @@ jobs:
         run: python3 tools/ci/changed-since-eval.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   hooks:
-    name: Hooks
-    runs-on: ubuntu-26.04
+    # The hooks run on the developer's machine on every turn, and that machine is often Windows.
+    # The Linux run keeps the name the main branch's ruleset requires.
+    name: ${{ matrix.os == 'windows-latest' && 'Hooks (windows-latest)' || 'Hooks' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHON: python
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

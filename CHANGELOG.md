@@ -3,6 +3,25 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.126 — the hooks and the samples tested on Windows too
+- The hooks job runs on Windows as well as Linux: the hooks run on the developer's machine on every turn.
+  Its test scripts find Python the same way on both (`PYTHON`, else `python3`, else `python`).
+- skill-samples gets a Windows job for the 46 sample classes (343 tests) that need no database, broker,
+  cache or nginx, listed in `tests/windows-samples.txt` (found by running every sample with no service up).
+  The samples that need a service stay on Linux, where they run against the real thing.
+
+## 0.3.125 — collections for an API client, from the spec and the journeys
+- New skill `api-collections`: `make_collections.py openapi` writes a collection per service from its
+  OpenAPI document (a request per operation, path variables, a body from the schema, tests for the
+  documented status and schema); `make_collections.py journeys` writes one collection from the journeys'
+  evidence, in order, with each id an answer gave chained into the calls that use it. Postman's format,
+  which Insomnia, Bruno and Requestly import. Every header, host and value from a real environment is a
+  variable in one empty environment file.
+- `JourneyEvidence` records the host that answered each call, so a journey's collection can name the
+  service.
+- Tested by running both collections with newman (pinned in `tools/ci/newman`) against an API the test
+  starts, on Linux and Windows, and by a run that must fail when an answer leaves its schema.
+
 ## 0.3.124 — the coverage scripts tested on Windows
 - The coverage scripts (`change_diff.py`, `changed_uncovered.py`, `coverage_ready.py`, `coverage_risk.py`)
   run on developers' Windows machines, and a Windows path in a coverage file broke them once: their tests

@@ -48,6 +48,9 @@ public sealed class JourneyEvidence(string file, TimeProvider time, IEnumerable<
         {
             ["at"] = sentAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
             ["method"] = request.Method.Method,
+            // The host says which service answered (the file stays on the developer's machine); a collection
+            // made from it names the service, never the host.
+            ["host"] = request.RequestUri?.Host,
             ["url"] = request.RequestUri?.PathAndQuery,
             ["requestHeaders"] = Headers(request.Headers),
             ["requestBody"] = Body(requestBody),
