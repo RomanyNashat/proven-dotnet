@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.121 — a journey account for a service behind a gateway
+- `JourneyAccount` also signs in with `JOURNEY_CALLER_<ACCOUNT>` (`Header-Name: value`): for a service that
+  leaves the token to its gateway and takes the caller from a header the gateway sets, called directly as
+  the journeys call it. Setting it and `JOURNEY_TOKEN_<ACCOUNT>` both is refused, and a value without a
+  header name is named.
+
 ## 0.3.120 — plain Arabic in team messages
 - `tells_check.py` reads phrasing carried over from English in Arabic ("تم إضافة", "قام بمراجعة",
   "من قبل الفريق", "بشكل فعال"), and with `--kind message` a word of written Arabic inside a dialect
