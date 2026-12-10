@@ -210,7 +210,7 @@ jobs:
             cls="${cls%$'\r'}"   # a Windows checkout ends each line with CR
             case "$cls" in ''|'#'*) continue;; esac
             name="${cls##*.}"
-            grep -rqE "class ${name}\b" tests/SkillSamples.Tests || { echo "::error::tests/windows-samples.txt lists $cls, which no longer exists"; missing=1; }
+            grep -rqE --include=*.cs "class ${name}\b" tests || { echo "::error::tests/windows-samples.txt lists $cls, which no longer exists"; missing=1; }
           done < tests/windows-samples.txt
           exit "$missing"
       - name: Build the samples

@@ -80,9 +80,10 @@ def read_session(path, repo, since):
                 if parent and repo_name.lower() in blob:
                     touched = True
                 if tool.get("name") in EDIT_TOOLS:
-                    fp = norm(str(tool.get("input", {}).get("file_path", "")))
-                    if fp.startswith(repo_n + "/"):
-                        files.add(fp[len(repo_n) + 1:])
+                    # Matched without case on Windows, but listed as written: src/Refund.cs, not src/refund.cs.
+                    raw = str(tool.get("input", {}).get("file_path", "")).replace("\\", "/").rstrip("/")
+                    if norm(raw).startswith(repo_n + "/"):
+                        files.add(raw[len(repo_n) + 1:])
             for t in texts(msg.get("content")):
                 t = REMINDER.sub("", t).strip()
                 if not t or t.startswith("<command-") and "<command-args></command-args>" in t and len(t) < 200:
