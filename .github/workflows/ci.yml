@@ -118,6 +118,9 @@ jobs:
           [ "$rc" -le 1 ] || exit "$rc"
       - name: CPM move check (msbuild)
         run: python -m unittest discover tests/cpm -v
+      # The coverage scripts run on the laptop (a Windows path in a Cobertura file broke them once).
+      - name: Coverage scripts (change_diff, changed_uncovered, coverage_ready, coverage_risk)
+        run: python -m unittest discover tests/coverage -v
       - name: End to end (bash wrappers)
         if: runner.os != 'Windows'
         run: bash tests/installer/e2e.sh
@@ -159,8 +162,6 @@ jobs:
         run: python -m unittest discover tests/changed -v
       - name: The live evals' cost and turns report
         run: python -m unittest discover tests/livevals -v
-      - name: Skill scripts
-        run: python -m unittest discover tests/coverage -v
       - name: Eval gate (its own tests)
         run: python -m unittest discover tests/evals/tools -v
       # Each description still wins the requests it should answer, and no two read alike.
