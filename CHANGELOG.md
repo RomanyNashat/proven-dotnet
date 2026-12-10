@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.124 — the coverage scripts tested on Windows
+- The coverage scripts (`change_diff.py`, `changed_uncovered.py`, `coverage_ready.py`, `coverage_risk.py`)
+  run on developers' Windows machines, and a Windows path in a coverage file broke them once: their tests
+  move from the Linux-only content job to the job that runs on Linux and Windows.
+
 ## 0.3.123 — a journey account with several gateway headers
 - `JOURNEY_CALLER_<ACCOUNT>` takes several headers joined by `;` (`X-Caller-Id: <id>; X-Caller-Birth-Date:
   <date>`), for a gateway that passes the caller on in more than one. A header set twice, or a part without
