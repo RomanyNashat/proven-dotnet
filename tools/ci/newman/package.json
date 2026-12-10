@@ -1,0 +1,8 @@
+{
+  "name": "collections-runner",
+  "private": true,
+  "description": "newman, to run the collections make_collections.py writes in CI (tests/collections)",
+  "dependencies": {
+    "newman": "6.2.1"
+  }
+}

@@ -41,6 +41,7 @@ public sealed class JourneyEvidenceTests : IDisposable
         var line = JsonNode.Parse(text.Trim())!;
         line["method"]!.GetValue<string>().Should().Be("POST");
         line["url"]!.GetValue<string>().Should().Be("/visits/41/cancel");
+        line["host"]!.GetValue<string>().Should().Be("refunds.test", "a collection made from the file says which service answered");
         line["status"]!.GetValue<int>().Should().Be(500);
         line["requestBody"]!.GetValue<string>().Should().Contain("ill");
         line["responseBody"]!.GetValue<string>().Should().Contain("00-abc");

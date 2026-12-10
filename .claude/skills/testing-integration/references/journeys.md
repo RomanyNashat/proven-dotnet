@@ -16,6 +16,7 @@ test; review reads the file to see what the change proves end to end.
 ```text
 cancel-visit-refund | CrossServiceTests.Story_APatientCancelsAVisit_TheRefundsServiceShowsTheRefund | POST /visits/{id}/cancel (visits) -> GET /visits/{id}/refunds (refunds)
 refund-after-consumer-outage | CrossServiceTests.Story_TheRefundsConsumerIsDownWhenAVisitIsCancelled_ItComesBack_AndRefundsOnce | POST /visits/{id}/cancel (visits), refunds consumer down then up -> GET /visits/{id}/refunds (refunds)
+deployed-cancel-visit-refund | DeployedJourneyTests.Story_AJourneyOnTheTestEnvironment_CancelsAVisit_AndReadsTheRefundFromTheOtherService | POST /visits/{id}/cancel (visits) -> GET /visits/{id}/refunds (refunds)
 ```
 
 `journeys.py check` (this skill's `scripts/`) fails when a line is malformed, a name or test is listed
@@ -97,6 +98,9 @@ public sealed class JourneyEvidence(string file, TimeProvider time, IEnumerable<
         {
             ["at"] = sentAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
             ["method"] = request.Method.Method,
+            // The host says which service answered (the file stays on the developer's machine); a collection
+            // made from it names the service, never the host.
+            ["host"] = request.RequestUri?.Host,
             ["url"] = request.RequestUri?.PathAndQuery,
             ["requestHeaders"] = Headers(request.Headers),
             ["requestBody"] = Body(requestBody),
@@ -119,6 +123,83 @@ public sealed class JourneyEvidence(string file, TimeProvider time, IEnumerable<
 
         return response;
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _write.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private static JsonObject Headers(HttpHeaders headers)
+    {
+        var kept = new JsonObject();
+        foreach (var (name, values) in headers)
+        {
+            kept[name] = SecretHeaders.Contains(name) ? Masked : string.Join(", ", values);
+        }
+
+        return kept;
+    }
+
+    private string? Body(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        string masked;
+        try
+        {
+            var node = JsonNode.Parse(text);
+            MaskFields(node);
+            masked = node?.ToJsonString() ?? text;
+        }
+        catch (JsonException)
+        {
+            // Not JSON (a problem page, plain text): kept as it came, still cut to size.
+            masked = text;
+        }
+
+        return masked.Length <= MaxBody ? masked : string.Concat(masked.AsSpan(0, MaxBody), "…(cut)");
+    }
+
+    private void MaskFields(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var name in obj.Select(p => p.Key).ToList())
+                {
+                    if (_fields.Contains(name))
+                    {
+                        obj[name] = Masked;
+                    }
+                    else
+                    {
+                        MaskFields(obj[name]);
+                    }
+                }
+
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                {
+                    MaskFields(item);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>The evidence file for a journey: under JOURNEY_EVIDENCE_DIR when set (CI uploads it), else TestResults/journeys.</summary>
+    public static string FileFor(string journey) =>
+        Path.Combine(Environment.GetEnvironmentVariable("JOURNEY_EVIDENCE_DIR") ?? Path.Combine("TestResults", "journeys"), journey + ".jsonl");
+}
 ```
 
 CI keeps the folder (`JOURNEY_EVIDENCE_DIR`) as the run's artifact whether the run passed or failed. The
@@ -147,6 +228,9 @@ export JOURNEY_TOKEN_PATIENT=...   # the test account's token, from wherever the
 # several headers, joined by ';': 'X-Caller-Id: <id>; X-Caller-Birth-Date: <date>'
 dotnet test --filter "Journey=Deployed"
 ```
+
+Each line of evidence names the host that answered, so `api-collections` can turn a journey's evidence into a
+collection the team imports, with the service named and never the host.
 
 A service takes the four files into its own test project (`JourneyTarget`, `JourneyAccount`,
 `JourneyCleanup`, `JourneyEvidence`, from `tests/SkillSamples.Tests/CrossService/`) and names its deployed
@@ -214,6 +298,18 @@ public sealed class JourneyTarget
 
         return new JourneyTarget(environment, urls);
     }
+
+    public Uri UrlOf(string service) => _urls.TryGetValue(service, out var url)
+        ? url
+        : throw new InvalidOperationException($"{service} wasn't read for this journey: name it in FromEnvironment.");
+
+    private static bool NamesProduction(string name) =>
+        name.Split(WordBreaks, StringSplitOptions.RemoveEmptyEntries).Any(ProductionWords.Contains);
+
+    private static bool Allows(string allowed, string host) => allowed.StartsWith("*.", StringComparison.Ordinal)
+        ? host.EndsWith(allowed[1..], StringComparison.OrdinalIgnoreCase)
+        : string.Equals(allowed, host, StringComparison.OrdinalIgnoreCase);
+}
 ```
 
 Each service gets a named client with a timeout and the evidence handler (`AddHttpMessageHandler`), and
