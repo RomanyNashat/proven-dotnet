@@ -4,8 +4,11 @@
 set -euo pipefail
 # python3 where there is one; PYTHON overrides it (Windows runners, where python3 can be the Store alias).
 PY="${PYTHON:-$(command -v python3 || command -v python)}"
+# A folder as the OS names it: Git Bash's /tmp/... means nothing to Python on Windows when it arrives inside
+# JSON on stdin (Claude Code sends C:/... there), so take the Windows form where there is one.
+native_tmp() { local d; d="$(mktemp -d)"; (cd "$d" && pwd -W 2>/dev/null) || echo "$d"; }
 cd "$(dirname "$0")/../.."
-t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
+t="$(native_tmp)"; trap 'rm -rf "$t"' EXIT
 export HOME="$t" USERPROFILE="$t"
 fail() { echo "FAIL: $*"; exit 1; }
 cat > "$t/transcript.jsonl" <<'JSONL'

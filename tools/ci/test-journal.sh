@@ -5,8 +5,11 @@
 set -euo pipefail
 # python3 where there is one; PYTHON overrides it (Windows runners, where python3 can be the Store alias).
 PY="${PYTHON:-$(command -v python3 || command -v python)}"
+# A folder as the OS names it: Git Bash's /tmp/... means nothing to Python on Windows when it arrives inside
+# JSON on stdin (Claude Code sends C:/... there), so take the Windows form where there is one.
+native_tmp() { local d; d="$(mktemp -d)"; (cd "$d" && pwd -W 2>/dev/null) || echo "$d"; }
 cd "$(dirname "$0")/../.."
-t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
+t="$(native_tmp)"; trap 'rm -rf "$t"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 git -C "$t" init -q
 
@@ -52,7 +55,7 @@ grep -qx '.claude/.journal-raw.md' "$t/.gitignore" || fail "raw journal not git-
 (cd "$t" && echo 'garbage' | "$PY" "$OLDPWD/.claude/hooks/journal.py" prompt)   # bad input never breaks the session
 
 # Outside a git repo (an output folder, a shared folder) the hook writes nothing: no .claude/, no .gitignore.
-out="$(mktemp -d)"; trap 'rm -rf "$t" "$out"' EXIT; mkdir -p "$out/sub"
+out="$(native_tmp)"; trap 'rm -rf "$t" "$out"' EXIT; mkdir -p "$out/sub"
 echo "{\"cwd\": \"$out/sub\", \"prompt\": \"hello\"}" | "$PY" .claude/hooks/journal.py prompt
 echo "{\"cwd\": \"$out/sub\"}" | "$PY" .claude/hooks/journal.py response
 [ -e "$out/sub/.claude" ] && fail "created .claude outside a git repo"

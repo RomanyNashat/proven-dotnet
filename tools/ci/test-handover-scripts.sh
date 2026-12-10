@@ -3,9 +3,12 @@
 set -euo pipefail
 # python3 where there is one; PYTHON overrides it (Windows runners, where python3 can be the Store alias).
 PY="${PYTHON:-$(command -v python3 || command -v python)}"
+# A folder as the OS names it: Git Bash's /tmp/... means nothing to Python on Windows when it arrives inside
+# JSON on stdin (Claude Code sends C:/... there), so take the Windows form where there is one.
+native_tmp() { local d; d="$(mktemp -d)"; (cd "$d" && pwd -W 2>/dev/null) || echo "$d"; }
 ROOT="$(git rev-parse --show-toplevel)"
 SCRIPTS="$ROOT/.claude/skills/handover/scripts"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(native_tmp)"; trap 'rm -rf "$T"' EXIT
 fail() { echo "::error::$1"; exit 1; }
 check() { grep -qF -- "$2" <<<"$1" || fail "expected '$2' in output of $3"; }
 absent() { ! grep -qF -- "$2" <<<"$1" || fail "did NOT expect '$2' in output of $3"; }
