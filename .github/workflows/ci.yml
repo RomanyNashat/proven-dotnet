@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+# Python: on a PR and main, the line developers run (3.14, the laptop's in December 2026); nightly, the newest
+# release ('3.x'), so a new Python that breaks a script shows here before it reaches a laptop.
+
 jobs:
   installer:
     name: Installer (${{ matrix.os }})
@@ -28,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ github.event_name == 'schedule' && '3.x' || '3.14' }}
       - name: Unit tests
         run: python -m unittest discover tests/installer -v
       # The known-traps scan runs on developers' Windows machines too: test it there.
@@ -157,7 +160,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ github.event_name == 'schedule' && '3.x' || '3.14' }}
       - name: Content checks
         run: python tools/check-content.py
       - name: Skill samples match their tested files
@@ -252,7 +255,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ github.event_name == 'schedule' && '3.x' || '3.14' }}
       - name: Every hook compiles
         run: python -m py_compile .claude/hooks/*.py .claude/hooks/lib/*.py
       - name: Journal keeps no personal data or secrets
@@ -293,7 +296,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ github.event_name == 'schedule' && '3.x' || '3.14' }}
       - name: The runner's own tests
         run: python -m unittest discover tests/mutategates -v
       - name: Mutants on the lines this change touched
