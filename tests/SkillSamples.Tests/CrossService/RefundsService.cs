@@ -81,10 +81,10 @@ public sealed class RefundOnVisitCancelled(RefundsDb db, TimeProvider time) : IK
 public static class RefundsService
 {
     /// <summary>The refunds API; with <paramref name="consume"/>, also the consumer, as one pod runs both.</summary>
-    public static WebApplication Build(string connectionString, KafkaConsumerOptions consumer, bool consume)
+    public static WebApplication Build(string connectionString, KafkaConsumerOptions consumer, bool consume, Uri? listenOn = null)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        VisitsService.Host(builder, listenOn);
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<RefundsDb>(o => o.UseNpgsql(connectionString));

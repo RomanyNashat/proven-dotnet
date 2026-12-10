@@ -3,6 +3,18 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.116 — journeys on a deployed test environment
+- The same journeys after a deploy, against the test environment's own service URLs (not a gateway), so a
+  write in one service is read back through the other's API there. `JourneyTarget` reads where to go from
+  the shell (`JOURNEY_ENV`, `JOURNEY_HOSTS`, `JOURNEY_URL_<SERVICE>`) and refuses before the first call when
+  anything is missing, a host is off the list, or a name or host says production. `JourneyAccount` signs
+  in with a test account's token from `JOURNEY_TOKEN_<ACCOUNT>` and never prints it.
+- `JourneyCleanup` takes back what a journey wrote, newest first, each within a limit, even when the
+  journey went red, and names whatever it couldn't in the run's failure.
+- `DeployedJourneyTests` runs the two cross-service samples on real ports: a cancel read back from the
+  refunds service, and a journey that fails after booking still leaves the visit cancelled. The guard has a
+  slim-image test. testing-integration, `references/journeys.md`.
+
 ## 0.3.115 — where a session's time went, with the line to open
 - `retrospective/scripts/session_report.py TRANSCRIPT` (or `--session <id>`): repeated calls, a file read
   again and again, failed calls of one tool in a row, each gate that sent a turn back and how often,

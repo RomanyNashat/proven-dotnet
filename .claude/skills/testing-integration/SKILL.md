@@ -254,7 +254,9 @@ in-process with their own databases, write through one API and poll the other's:
 
 **Journeys, quarantine, evidence.** Each journey is named in the service's `tests/journeys.txt`
 (`scripts/journeys.py check`), a flaky one is quarantined there with its cause, issue and date for at most
-14 days, and each run keeps its calls as masked evidence: `references/journeys.md`.
+14 days, and each run keeps its calls as masked evidence. After a deploy the same journeys run against the
+test environment's own service URLs, refused before the first call off its host list or near production,
+taking back what they wrote: `references/journeys.md`.
 
 ## 4. Test data
 
