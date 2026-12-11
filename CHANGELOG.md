@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.132 — the eval suite's noise floor
+- `suite.py noise <first> <second>`: two results of the suite at one commit, compared per fixture with
+  the eval gate's noise rule. It prints the floor (the largest difference in a case's pass rate) and the
+  cases that differed. A before-and-after difference no larger than the floor is not shown by the suite.
+- `collect` records the commits the runs installed (`refs`, from each run's `ref.txt`), and `noise`
+  refuses two results of different commits, or one whose runs installed more than one.
+
 ## 0.3.131 — a request method can't forge a log line; the upload test pins its calendars
 - `api-design`: `UnexpectedExceptionHandler` logs the request method with its line endings replaced. The
   method is the caller's text and not every host checks it: TestServer hands one with CR/LF straight

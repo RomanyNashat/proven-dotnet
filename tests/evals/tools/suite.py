@@ -3,12 +3,19 @@
     python3 tools/suite.py plan <suite.json> [runs]                  # the runs, as a JSON matrix
     python3 tools/suite.py collect <suite.json> <runs> <results>     # one result file (JSON, to stdout)
     python3 tools/suite.py report <result.json> [<baseline.json>]    # Markdown; exit 1 if a case got worse
+    python3 tools/suite.py noise <first.json> <second.json>          # the noise floor of two runs of one SHA
 
 `<runs>` holds what each run kept, one folder per run named `suite-<fixture>-<n>` (its `usage.json`,
 `stderr.txt`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
 the runs graded as `<arm>-<n>`. A suite's result is a baseline once it is committed beside the suite as
 `<name>-baseline.json`; `report` compares against it with the eval gate's rule (`gate.py check`): a case
 that passes in fewer runs than before fails, and so do fewer runs.
+
+`noise` reads two results of the same suite with the harness at the same commit (each run keeps the SHA
+it installed, in `ref.txt`): whatever differs between them is noise, not the harness. Per fixture it lists
+each case whose pass rate differs and the floor, the largest difference (`gate.py noise`). A later
+before-and-after difference no larger than the floor is not shown by the suite. It refuses two results
+of different suites, arms or commits, or a result whose runs installed more than one commit.
 
 Each run gets tags for why it lost points, so a drop says where to look: `left-nothing` (no service copy
 came back), `limit` (it hit a usage or rate limit), `error` (Claude Code ended in an error), `no-build`,
@@ -79,8 +86,18 @@ def run_record(kept, graded, manifest):
             "failed": failed, "tags": tags}
 
 
+def refs(runs_dir):
+    """The commits the runs installed, from each run's ref.txt."""
+    found = set()
+    for kept in pathlib.Path(runs_dir).glob("suite-*"):
+        ref = kept / "ref.txt"
+        if ref.exists() and ref.read_text(encoding="utf-8").strip():
+            found.add(ref.read_text(encoding="utf-8").strip())
+    return sorted(found)
+
+
 def collect(suite, runs_dir, results_dir, evals=EVALS):
-    out = {"suite": suite["name"], "arm": suite["arm"], "fixtures": {}}
+    out = {"suite": suite["name"], "arm": suite["arm"], "refs": refs(runs_dir), "fixtures": {}}
     arm = suite["arm"]
     for fixture in suite["fixtures"]:
         manifest = load(evals / fixture / "fixture.json")
@@ -169,6 +186,37 @@ def report(result, baseline=None):
     return "\n".join(lines), failures
 
 
+def noise(first, second):
+    """Markdown on the noise floor of two results at one commit, and the refusals if they can't be compared."""
+    refusals = []
+    for key in ("suite", "arm"):
+        if first.get(key) != second.get(key):
+            refusals.append(f"different {key}: {first.get(key)} and {second.get(key)}")
+    for name, result in (("first", first), ("second", second)):
+        if len(result.get("refs", [])) != 1:
+            refusals.append(f"the {name} result's runs installed {len(result.get('refs', []))} commits, not one")
+    if not refusals and first["refs"] != second["refs"]:
+        refusals.append(f"different commits: {first['refs'][0]} and {second['refs'][0]}")
+    if refusals:
+        return "", refusals
+    arm = first["arm"]
+    lines = [f"## {first['suite']} noise floor: {arm} at {first['refs'][0][:7]}", "",
+             "| Fixture | Runs | Floor | Cases that differ (first, second) |", "|---|---|---|---|"]
+    for name, fx in first["fixtures"].items():
+        other = second["fixtures"].get(name)
+        a = fx["scores"]["arms"].get(arm, {"runs": 0})
+        b = (other or {}).get("scores", {}).get("arms", {}).get(arm, {"runs": 0})
+        if not a["runs"] or not b["runs"]:
+            lines.append(f"| {name} | {a['runs']} and {b['runs']} | can't measure: a result has no runs | - |")
+            continue
+        differ, floor = gate.noise({"arms": {"first": a, "second": b}}, "first", "second")
+        cases = ", ".join(f"{c} ({x:.2f}, {y:.2f})" for c, x, y in differ) or "none"
+        lines.append(f"| {name} | {a['runs']} and {b['runs']} | {floor:.2f} | {cases} |")
+    lines += ["", "A floor is the largest difference in a case's pass rate between the two results. A later "
+              "before-and-after difference no larger than it is not shown by the suite."]
+    return "\n".join(lines), []
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["plan"] and len(argv) in (2, 3):
@@ -181,6 +229,14 @@ def main(argv=None):
         text, failures = report(load(argv[1]), load(argv[2]) if len(argv) == 3 else None)
         print(text)
         return 1 if failures else 0
+    if argv[:1] == ["noise"] and len(argv) == 3:
+        text, refusals = noise(load(argv[1]), load(argv[2]))
+        for r in refusals:
+            print(f"::error title=eval noise::{r}", file=sys.stderr)
+        if refusals:
+            return 2
+        print(text)
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 
