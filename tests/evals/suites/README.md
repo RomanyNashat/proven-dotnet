@@ -33,6 +33,20 @@ Each run that lost points is tagged:
 | `regression` | a test of what already worked failed |
 | `missed` | a planted problem stayed |
 
+## The noise floor
+
+Two runs of the same harness don't score the same: the model varies. Before comparing a change, run the
+suite twice at one commit, with that commit's full SHA in `ref` both times, and compare the two results:
+
+```
+python3 tests/evals/tools/suite.py noise first/ev1-result.json second/ev1-result.json
+```
+
+Per fixture it gives the floor, the largest difference in a case's pass rate between the two, and the
+cases that differed. A before-and-after difference no larger than the floor is not shown by the suite.
+It refuses two results of different commits, or a result whose runs installed more than one (each run
+keeps the SHA it installed, and the result lists them as `refs`).
+
 ## The baseline
 
 Download `suite-result` from a run at `main`, and commit its `ev1-result.json` here as

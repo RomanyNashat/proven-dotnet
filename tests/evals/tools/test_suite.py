@@ -157,5 +157,64 @@ class SuiteReport(unittest.TestCase):
         self.assertTrue(any("fx-a" in f and "0 runs" in f for f in failures), failures)
 
 
+class SuiteNoise(unittest.TestCase):
+    def result(self, outcomes_per_run, ref="a" * 40):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ws = Workspace(tmp.name)
+        for n, outcomes in enumerate(outcomes_per_run, start=1):
+            ws.kept("fx-a", n, usage(40, 9.0, 20000))
+            (ws.runs / f"suite-fx-a-{n}" / "ref.txt").write_text(ref + "\n")
+            ws.graded("fx-a", f"with-proven-{n}", True, outcomes)
+        return suite.collect(SUITE, ws.runs, ws.results, evals=ws.evals)
+
+    def test_collect_records_the_commit_the_runs_installed(self):
+        self.assertEqual(self.result([{"K01": True, "K02": True, "R1": True}])["refs"], ["a" * 40])
+
+    def test_noise_same_commit_twice_gives_each_fixtures_floor(self):
+        # Given two results of the suite at one commit, where K02 passed 2 of 2 runs, then 1 of 2
+        first = self.result([{"K01": True, "K02": True, "R1": True}] * 2)
+        second = self.result([{"K01": True, "K02": True, "R1": True}, {"K01": True, "K02": False, "R1": True}])
+        # Then the floor for that fixture is the 0.5 difference, and the case is named
+        text, refusals = suite.noise(first, second)
+        self.assertEqual(refusals, [])
+        self.assertIn("| fx-a | 2 and 2 | 0.50 | K02 (1.00, 0.50) |", text)
+
+    def test_noise_identical_results_have_a_zero_floor(self):
+        same = self.result([{"K01": True, "K02": True, "R1": True}] * 2)
+        self.assertIn("| fx-a | 2 and 2 | 0.00 | none |", suite.noise(same, same)[0])
+
+    def test_noise_two_commits_are_refused(self):
+        first = self.result([{"K01": True, "K02": True, "R1": True}], ref="a" * 40)
+        second = self.result([{"K01": True, "K02": True, "R1": True}], ref="b" * 40)
+        _, refusals = suite.noise(first, second)
+        self.assertTrue(any("different commits" in r for r in refusals), refusals)
+
+    def test_noise_runs_on_mixed_commits_are_refused(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ws = Workspace(tmp.name)
+        for n, ref in ((1, "a" * 40), (2, "b" * 40)):
+            ws.kept("fx-a", n, usage(40, 9.0, 20000))
+            (ws.runs / f"suite-fx-a-{n}" / "ref.txt").write_text(ref)
+        mixed = suite.collect(SUITE, ws.runs, ws.results, evals=ws.evals)
+        _, refusals = suite.noise(mixed, mixed)
+        self.assertTrue(any("installed 2 commits" in r for r in refusals), refusals)
+
+    def test_noise_a_fixture_without_runs_says_it_cant_measure(self):
+        first = self.result([{"K01": True, "K02": True, "R1": True}])
+        self.assertIn("| fx-b | 0 and 0 | can't measure", suite.noise(first, first)[0])
+
+    def test_main_noise_exit_code_is_2_on_a_refusal(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        a, b = pathlib.Path(tmp.name) / "a.json", pathlib.Path(tmp.name) / "b.json"
+        a.write_text(json.dumps(self.result([{"K01": True, "K02": True, "R1": True}], ref="a" * 40)))
+        b.write_text(json.dumps(self.result([{"K01": True, "K02": True, "R1": True}], ref="b" * 40)))
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(suite.main(["noise", str(a), str(b)]), 2)
+            self.assertEqual(suite.main(["noise", str(a), str(a)]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
