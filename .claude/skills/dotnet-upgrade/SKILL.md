@@ -218,7 +218,10 @@ public static class ReminderSetup
 - **EF Core 10 names the application on SQL Server.** A connection string with no `Application Name` gets
   `EFCore/10…` added, so EF Core and a `SqlConnection` (Dapper) built from the same setting get different
   strings, two connection pools, and the DBA sees EF instead of the service. Put `Application Name=<service>`
-  in the setting: EF keeps it.
+  in the setting: EF keeps it. A `TransactionScope` that writes with both still needs one connection: open
+  EF's (`Database.OpenConnectionAsync()`) and give Dapper `Database.GetDbConnection()`. A second open from
+  the same setting usually gets the same pooled connection, but SqlClient doesn't promise it, and when it
+  doesn't the transaction goes distributed, which fails on Linux (tested).
 - **Npgsql 9+ closes a pooled connection after an hour** (`Connection Lifetime=3600`). Set it in the
   connection string if the service relied on connections living longer.
 - **`HttpClientFactory` logs hide the query string and header values** (`?*`, `X-Api-Key: *`). A national
