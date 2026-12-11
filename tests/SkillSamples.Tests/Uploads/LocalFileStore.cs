@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace SkillSamples.Uploads;
 
 public sealed class UploadTooLargeException(long limit) : IOException($"The file is larger than {limit} bytes.");
@@ -9,11 +12,19 @@ public sealed class UploadTooLargeException(long limit) : IOException($"The file
 /// </summary>
 public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time)
 {
+    // The only keys SaveAsync makes: year/month/32 hex digits/extension. [0-9], not \d, which in .NET also
+    // takes Arabic-Indic and other digits.
+    private static readonly Regex Key = new(@"^[0-9]{4}/[0-9]{2}/[0-9a-f]{32}\.[a-z]{3,4}$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
     /// <summary>Copies `content` (already checked by kind) and returns the key the row keeps.</summary>
     public async Task<string> SaveAsync(Stream content, UploadKind kind, CancellationToken ct)
     {
         var (extension, _) = FileSignature.Describe(kind);
-        var key = $"{time.GetUtcNow():yyyy/MM}/{Guid.CreateVersion7():N}{extension}";
+        // Invariant: "/" in a format is the culture's date separator (de-DE writes a dot), and ar-SA's
+        // calendar can make the year Hijri. Either would give a key Open refuses.
+        var month = time.GetUtcNow().ToString("yyyy'/'MM", CultureInfo.InvariantCulture);
+        var key = $"{month}/{Guid.CreateVersion7():N}{extension}";
         var path = SafePath.Under(root, key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".part";
@@ -46,5 +57,15 @@ public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time
         }
     }
 
-    public FileStream Open(string key) => File.OpenRead(SafePath.Under(root, key));
+    /// <summary>Opens a stored file. A key the store never makes is refused before it becomes a path, and
+    /// SafePath still holds the result inside the root.</summary>
+    public FileStream Open(string key)
+    {
+        if (!Key.IsMatch(key))
+        {
+            throw new FileNotFoundException("No stored file has that key.");
+        }
+
+        return File.OpenRead(SafePath.Under(root, key));
+    }
 }

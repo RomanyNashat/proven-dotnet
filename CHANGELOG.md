@@ -3,6 +3,20 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.130 — a stored file opens only by a key the store made
+- `file-uploads`: `LocalFileStore.Open` refuses any key that isn't the shape `SaveAsync` makes
+  (year/month/32 hex digits/extension) before it becomes a path; `SafePath` still holds the result inside
+  the root. A file that reached the folder another way is no longer served by name. `[0-9]`, not `\d`,
+  which in .NET also takes Arabic-Indic digits. A story test and three tests of refused keys.
+- `SaveAsync` writes the month folder with `InvariantCulture` (`yyyy'/'MM`): in a format, `/` is the
+  culture's date separator, so `de-DE` wrote `2026.10`, and `ar-SA` can write a Hijri year. With the new
+  key check, every file saved that way would have come back 404. Tested under both cultures.
+- This closes CodeQL's high alert "Uncontrolled data used in path expression" on the sample: CodeQL
+  doesn't count a `StartsWith` check as a path guard, and the key check it does count is also a real
+  second line.
+- CodeQL no longer builds the MsBuild sample in place: its sources already compile inside
+  SkillSamples.Tests, and its `artifacts/` folder would be compiled into that project a second time.
+
 ## 0.3.129 — CodeQL reads our C# from a real build
 - CodeQL moves from the default setup to a workflow (`codeql.yml`). The default setup scanned C# without
   building it, and GitHub warned of low analysis quality: 80% of calls had a resolved target and 89% of

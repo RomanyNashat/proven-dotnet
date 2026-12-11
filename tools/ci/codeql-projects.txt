@@ -6,7 +6,6 @@
 # skip  <path prefix> <why>   not built for the scan
 
 build tests/SkillSamples.Tests
-build tests/SkillSamples.Tests/MsBuild/tests/Clinic.Tests
 build tests/SkillSamples.Aspire/Tests
 build tests/ProvenRoslynMcp.Tests
 build tests/Infra/docker/src/OrderService.Api
@@ -16,3 +15,4 @@ skip tests/evals/ eval fixtures: services with planted bugs for the evals to fin
 skip tests/traps/fixture/ trap fixtures: library traps planted for known-traps to find
 skip tests/mutation/Sample/ mutation sample: weak tests on purpose, for Stryker to expose
 skip tests/SkillSamples.Tests/CodeQuality/sample/ built only inside its test, with the skill's props copied beside it
+skip tests/SkillSamples.Tests/MsBuild/ its sources compile inside SkillSamples.Tests; built in place, its artifacts/ would be compiled into that project a second time

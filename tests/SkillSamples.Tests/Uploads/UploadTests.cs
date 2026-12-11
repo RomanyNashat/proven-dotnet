@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
@@ -79,6 +80,63 @@ public sealed class UploadTests : IDisposable
     [Fact]
     public void Under_KeyInsideTheRoot_ReturnsItsFullPath() =>
         Assert.Equal(Path.Combine(_root, "2026", "10", "a.jpg"), SafePath.Under(_root, "2026/10/a.jpg"));
+
+    [Theory]
+    [InlineData("notes.jpg")]                                             // inside the root, but not a key the store made
+    [InlineData("2026/10/../../notes.jpg")]                               // climbs back to the same file
+    [InlineData("2026/10/0123456789abcdef0123456789abcdef.jpg/../x.jpg")]
+    [InlineData("2026/10/٠١٢٣٤٥٦٧٨٩abcdef0123456789abcdef.jpg")]           // Arabic-Indic digits: \d would take them
+    public void Open_AKeyTheStoreNeverMakes_IsRefusedBeforeItBecomesAPath(string key)
+    {
+        File.WriteAllBytes(Path.Combine(_root, "notes.jpg"), Jpeg);
+        Assert.Throws<FileNotFoundException>(() => Store().Open(key));
+    }
+
+    [Fact]
+    public async Task Open_TheKeySaveAsyncReturned_OpensTheFile()
+    {
+        var store = Store();
+        var key = await store.SaveAsync(new MemoryStream(Jpeg), UploadKind.Jpeg, CancellationToken.None);
+        await using var file = store.Open(key);
+        Assert.Equal(Jpeg.Length, file.Length);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]   // its date separator is a dot: "yyyy/MM" would come out 2026.10
+    [InlineData("ar-SA")]   // its calendar can be Hijri: the year would come out 1448
+    public async Task SaveAsync_UnderTheServersCulture_MakesAKeyOpenStillTakes(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var store = Store();
+            var key = await store.SaveAsync(new MemoryStream(Jpeg), UploadKind.Jpeg, CancellationToken.None);
+
+            Assert.StartsWith("2026/10/", key, StringComparison.Ordinal);
+            await using var file = store.Open(key);
+            Assert.Equal(Jpeg.Length, file.Length);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
+    public async Task Story_AFileSomeoneElsePutInTheFolder_IsNotServed()
+    {
+        // Given a .jpg lands in the photo folder by another way than an upload (a script, a copy, a mount)
+        File.WriteAllBytes(Path.Combine(_root, "notes.jpg"), Jpeg);
+        await using var app = await StartAsync();
+
+        // When a caller asks for it by its name
+        using var response = await app.GetTestClient().GetAsync("/photos/notes.jpg");
+
+        // Then it's not served: only the keys the store made are, so a path from the URL never reaches the disk
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 
     [Fact]
     public async Task SaveAsync_OverTheLimit_LeavesNothingBehind()
@@ -162,5 +220,6 @@ public sealed class UploadTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, climbing.StatusCode);
         Assert.Empty(FilesOutsideRoot());
         Assert.Throws<PathOutsideRootException>(() => SafePath.Under(_root, "../../x"));
+        Assert.Throws<FileNotFoundException>(() => Store().Open("../../x.jpg"));
     }
 }

@@ -112,11 +112,19 @@ public sealed class UploadTooLargeException(long limit) : IOException($"The file
 /// </summary>
 public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time)
 {
+    // The only keys SaveAsync makes: year/month/32 hex digits/extension. [0-9], not \d, which in .NET also
+    // takes Arabic-Indic and other digits.
+    private static readonly Regex Key = new(@"^[0-9]{4}/[0-9]{2}/[0-9a-f]{32}\.[a-z]{3,4}$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
     /// <summary>Copies `content` (already checked by kind) and returns the key the row keeps.</summary>
     public async Task<string> SaveAsync(Stream content, UploadKind kind, CancellationToken ct)
     {
         var (extension, _) = FileSignature.Describe(kind);
-        var key = $"{time.GetUtcNow():yyyy/MM}/{Guid.CreateVersion7():N}{extension}";
+        // Invariant: "/" in a format is the culture's date separator (de-DE writes a dot), and ar-SA's
+        // calendar can make the year Hijri. Either would give a key Open refuses.
+        var month = time.GetUtcNow().ToString("yyyy'/'MM", CultureInfo.InvariantCulture);
+        var key = $"{month}/{Guid.CreateVersion7():N}{extension}";
         var path = SafePath.Under(root, key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".part";
@@ -149,7 +157,17 @@ public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time
         }
     }
 
-    public FileStream Open(string key) => File.OpenRead(SafePath.Under(root, key));
+    /// <summary>Opens a stored file. A key the store never makes is refused before it becomes a path, and
+    /// SafePath still holds the result inside the root.</summary>
+    public FileStream Open(string key)
+    {
+        if (!Key.IsMatch(key))
+        {
+            throw new FileNotFoundException("No stored file has that key.");
+        }
+
+        return File.OpenRead(SafePath.Under(root, key));
+    }
 }
 ```
 
@@ -226,8 +244,10 @@ for that. Agree the number with whoever owns the ingress (`nginx`), set the endp
 above it, and count again in the store.
 
 **Serving:** the server's media type and `X-Content-Type-Options: nosniff`, so a browser can't be talked
-into reading an image as HTML. A key from a URL is still a lookup by id: check the caller owns the file
-(`rules/security.md`, ownership), as for any record.
+into reading an image as HTML. `Open` takes only a key of the shape `SaveAsync` makes (`[0-9]`, not `\d`,
+which also takes Arabic-Indic digits), so a path from the URL never reaches the disk, and `SafePath`
+still holds the result inside the root. A key from a URL is still a lookup by id: check the caller owns
+the file (`rules/security.md`, ownership), as for any record.
 
 **Antiforgery:** a minimal API that binds `IFormFile` asks for antiforgery. For a bearer-token API, with
 no cookie, there's nothing for a forged form to ride on, so `.DisableAntiforgery()` is right. An app with
@@ -240,6 +260,10 @@ cookie sign-in keeps antiforgery on.
 - HTML sent as `cat.jpg` with `Content-Type: image/jpeg` is refused, and nothing is stored (story test).
 - A PNG uploaded as `photo.jpg` is stored and served as `image/png`, with `nosniff`.
 - `SafePath.Under` refuses `../../`, a rooted path, and a sibling folder whose name starts with the root's.
+- `Open` refuses a key the store never makes (`notes.jpg`, `2026/10/../../notes.jpg`, Arabic-Indic digits), and a
+  file someone else put in the folder is not served.
+- A key saved while the server's culture is `de-DE` (a dot between date parts) or `ar-SA` (a Hijri
+  year) still opens: the month folder is written with `InvariantCulture`.
 - A file over the limit leaves no half file behind; a form over its limit is refused.
 - On a slim image (no ICU, no tzdata, UTC), a Windows-style `..\..\` name is stored inside the root too
   (production test).
