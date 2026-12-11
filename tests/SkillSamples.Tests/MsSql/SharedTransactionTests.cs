@@ -78,4 +78,21 @@ public sealed class SharedTransactionTests(SqlDatabase database) : IClassFixture
         Assert.Equal(1, await database.ScalarAsync<int>(
             "SELECT COUNT(*) FROM VisitAudit a JOIN Visit v ON v.Id = a.VisitId WHERE v.Note = 'named'"));
     }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
+    public async Task Story_ThePoolHandsDapperAnotherConnection_TheBookingStillStaysLocal()
+    {
+        // Given: a pool that doesn't hand the transaction's connection back. SqlClient doesn't promise it
+        // does, and under load it sometimes doesn't; with pooling off it never does
+        await CreateTablesAsync();
+        var setting = new SqlConnectionStringBuilder(database.ConnectionString) { ApplicationName = "visits-api", Pooling = false }.ConnectionString;
+
+        // When: a visit is booked with its audit row in one scope
+        await BookAsync(setting, "unpooled");
+
+        // Then: both rows are there, without a distributed transaction
+        Assert.Equal(1, await database.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM VisitAudit a JOIN Visit v ON v.Id = a.VisitId WHERE v.Note = 'unpooled'"));
+    }
 }
