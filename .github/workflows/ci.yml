@@ -47,6 +47,10 @@ jobs:
           python tools/ci/check-hook-budget.py --timing --max-extra-ms 400
       - name: First fixed version (zero-vulns)
         run: python -m unittest discover tests/vulns -v
+      - name: CodeQL's C# analysis quality and its project list (codeql-quality.py, codeql-projects.py)
+        run: |
+          python -m unittest discover tests/codeql -v
+          python tools/ci/codeql-projects.py check
       - name: Upgrade preflight scan (dotnet-upgrade)
         run: python -m unittest discover tests/upgrade -v
       - name: Test design (trace_matrix.py)

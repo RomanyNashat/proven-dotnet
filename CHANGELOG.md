@@ -3,6 +3,21 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.129 — CodeQL reads our C# from a real build
+- CodeQL moves from the default setup to a workflow (`codeql.yml`). The default setup scanned C# without
+  building it, and GitHub warned of low analysis quality: 80% of calls had a resolved target and 89% of
+  expressions a known type, under CodeQL's line of 85%. C# is now scanned from a build of the samples, the
+  Aspire and infra samples and the Roslyn MCP server; Python, JavaScript (the k6 and MongoDB scripts) and
+  the workflows as before.
+- What is built for the scan, and what is left out with its reason, is `tools/ci/codeql-projects.txt`;
+  `codeql-projects.py check` fails, in CI and before each scan, when a .csproj is in neither list.
+- `tools/ci/codeql-quality.py` runs CodeQL's own extraction-information query on each scan and fails it
+  when either number is under 85%.
+- The eval fixtures and the trap, mutation and code-quality samples aren't built for the scan: their
+  planted bugs are there for the evals to find, and the code-quality sample builds only inside its test.
+- The default setup has to be turned off in the repository's settings for this workflow's results to be
+  accepted.
+
 ## 0.3.128 — an eval suite run before and after a change
 - New suite EV1 (`tests/evals/suites/ev1.json`): four fix evals, one per kind of work the harness does
   (review and fix a service, build a desk that refuses abuse, write tests that catch planted bugs, upgrade
