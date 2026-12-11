@@ -1,0 +1,83 @@
+# CodeQL in advanced setup. The default setup scanned C# without building it (build-mode none), and
+# GitHub warned "Low C# analysis quality": 80% of calls had a resolved target and 89% of expressions a
+# known type, against CodeQL's own line of 85%. Here C# is scanned from a real build of the code the
+# harness ships and tests, so CodeQL sees every reference; codeql-quality.py holds each scan to that 85%.
+#
+# Built for C#: the skill samples and the API they call, the Aspire sample, the Roslyn MCP server and its
+# tests, and the infra sample's services. Not built, on purpose: the eval fixtures, the trap and mutation
+# fixtures and the code-quality sample. They carry planted bugs and weak tests for the evals to find.
+#
+# Default setup must be off (Settings, Code security, CodeQL analysis) for this workflow's results to be
+# accepted: GitHub refuses an advanced upload while default setup is on.
+name: codeql
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Weekly, for queries CodeQL adds between our changes (Sunday 02:41 UTC).
+  schedule:
+    - cron: '41 2 * * 0'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      # The runner image also has SDK 11; the projects are built with 10, as on the developers' machines.
+      - if: matrix.language == 'csharp'
+        run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature --force
+      - id: init
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - name: Build the C# the harness ships and tests
+        if: matrix.language == 'csharp'
+        run: |
+          for p in tests/SkillSamples.Tests tests/SkillSamples.Aspire/Tests tests/ProvenRoslynMcp.Tests \
+                   tests/Infra/docker/src/OrderService.Api tests/Infra/docker/src/DailyReport.Job; do
+            dotnet build "$p" -c Release --no-incremental
+          done
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+      # CodeQL's own extraction-information query on the database just analysed: the same two numbers its
+      # quality warning reads. Runs even when the upload fails, so the numbers show on a PR either way.
+      - name: How well the C# was understood (85% or more)
+        if: always() && matrix.language == 'csharp' && steps.init.outcome == 'success'
+        env:
+          CODEQL: ${{ steps.init.outputs.codeql-path }}
+        run: |
+          db="$RUNNER_TEMP/codeql_databases/csharp"
+          query=$(find "$(dirname "$CODEQL")/qlpacks" -path '*csharp-queries*' -name ExtractorInformation.ql | head -n 1)
+          [ -n "$query" ] || { echo "::error title=CodeQL C# analysis quality::ExtractorInformation.ql not found in the bundle"; exit 1; }
+          "$CODEQL" query run --database "$db" --output "$RUNNER_TEMP/quality.bqrs" "$query"
+          "$CODEQL" bqrs decode --format=csv --output "$RUNNER_TEMP/quality.csv" "$RUNNER_TEMP/quality.bqrs"
+          python3 tools/ci/codeql-quality.py "$RUNNER_TEMP/quality.csv" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
