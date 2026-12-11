@@ -1,0 +1,161 @@
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import suite  # noqa: E402
+
+TRX = """<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>{rows}</Results></TestRun>"""
+ROW = '<UnitTestResult testName="Hidden.Tests.{key}_Case" outcome="{outcome}" />'
+SUITE = {"name": "EVX", "arm": "with-proven", "runs": 2, "fixtures": {"fx-a": "one", "fx-b": "two"}}
+
+
+def usage(turns, cost, out_tokens, error=False):
+    return {"num_turns": turns, "total_cost_usd": cost, "duration_ms": 600000, "is_error": error,
+            "modelUsage": {"claude-opus-5-5": {"inputTokens": 1000, "outputTokens": out_tokens,
+                                               "cacheCreationInputTokens": 500, "cacheReadInputTokens": 90000}}}
+
+
+class Workspace:
+    """A fake evals folder, what the runs kept, and what grade-one.sh wrote for them."""
+
+    def __init__(self, root):
+        self.root = pathlib.Path(root)
+        self.evals, self.runs, self.results = self.root / "evals", self.root / "runs", self.root / "results"
+        for fx in SUITE["fixtures"]:
+            (self.evals / fx).mkdir(parents=True)
+            (self.evals / fx / "fixture.json").write_text(json.dumps({"service": "Svc", "findings": ["K01", "K02"],
+                                                                      "regressions": ["R1"]}))
+            self.graded(fx, "original", True, {"K01": False, "K02": False, "R1": True})
+
+    def graded(self, fx, name, built, outcomes):
+        d = self.results / fx / name
+        d.mkdir(parents=True)
+        (d / "build.txt").write_text("pass" if built else "fail")
+        rows = "".join(ROW.format(key=k, outcome="Passed" if ok else "Failed") for k, ok in outcomes.items())
+        (d / "main.trx").write_text(TRX.format(rows=rows))
+
+    def kept(self, fx, n, use=None, stderr=""):
+        d = self.runs / f"suite-{fx}-{n}"
+        d.mkdir(parents=True)
+        (d / "usage.json").write_text(json.dumps(use) if use is not None else "")
+        (d / "stderr.txt").write_text(stderr)
+
+
+class SuitePlan(unittest.TestCase):
+    def test_plan_every_fixture_times_runs(self):
+        self.assertEqual(suite.plan(SUITE), [{"fixture": "fx-a", "n": 1}, {"fixture": "fx-a", "n": 2},
+                                             {"fixture": "fx-b", "n": 1}, {"fixture": "fx-b", "n": 2}])
+
+    def test_plan_runs_override_for_a_plumbing_check(self):
+        self.assertEqual(len(suite.plan(SUITE, "1")), 2)
+
+    def test_ev1_names_fixtures_that_can_run_and_grade(self):
+        ev1 = suite.load(suite.EVALS / "suites" / "ev1.json")
+        for fx in ev1["fixtures"]:
+            for need in ("task.md", "fixture.json", "tools/grade-one.sh"):
+                self.assertTrue((suite.EVALS / fx / need).exists(), f"{fx} has no {need}")
+
+
+class SuiteCollect(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ws = Workspace(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def collect(self):
+        return suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals)
+
+    def test_collect_clean_run_scores_and_counts_tokens(self):
+        self.ws.kept("fx-a", 1, usage(40, 9.5, 20000))
+        self.ws.graded("fx-a", "with-proven-1", True, {"K01": True, "K02": True, "R1": True})
+        run = self.collect()["fixtures"]["fx-a"]["runs"]["1"]
+        self.assertEqual((run["tags"], run["tokens"], run["cache_reads"], run["turns"]), ([], 21500, 90000, 40))
+
+    def test_collect_tags_why_a_run_lost_points(self):
+        self.ws.kept("fx-a", 1, usage(40, 9.5, 20000))
+        self.ws.graded("fx-a", "with-proven-1", True, {"K01": False, "K02": True, "R1": False})
+        self.ws.kept("fx-a", 2, usage(3, 0.4, 100, error=True), stderr="Claude AI usage limit reached")
+        result = self.collect()["fixtures"]["fx-a"]
+        self.assertEqual(result["runs"]["1"]["tags"], ["regression", "missed"])
+        self.assertEqual(result["runs"]["1"]["failed"], ["K01", "R1"])
+        self.assertEqual(result["runs"]["2"]["tags"], ["left-nothing", "limit", "error"])
+
+    def test_collect_run_that_left_nothing_scores_zero_not_skipped(self):
+        self.ws.kept("fx-b", 1, None)
+        scores = self.collect()["fixtures"]["fx-b"]["scores"]["arms"]["with-proven"]
+        self.assertEqual((scores["runs"], scores["built"], scores["passes"]["R1"]), (1, 0, 0))
+
+    def test_collect_build_failure_tagged(self):
+        self.ws.kept("fx-a", 1, usage(10, 1.0, 10))
+        self.ws.graded("fx-a", "with-proven-1", False, {})
+        self.assertIn("no-build", self.collect()["fixtures"]["fx-a"]["runs"]["1"]["tags"])
+
+    def test_collect_fixture_that_grades_wrong_is_reported(self):
+        self.ws.graded("fx-a", "reference", True, {"K01": True, "K02": False, "R1": True})
+        problems = self.collect()["fixtures"]["fx-a"]["fixture_problems"]
+        self.assertTrue(any("reference K02" in p for p in problems), problems)
+
+
+class SuiteReport(unittest.TestCase):
+    def result(self, fixed_runs, turns=40):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ws = Workspace(tmp.name)
+        for n, outcomes in enumerate(fixed_runs, start=1):
+            ws.kept("fx-a", n, usage(turns, 9.0, 20000))
+            ws.graded("fx-a", f"with-proven-{n}", True, outcomes)
+        return suite.collect(SUITE, ws.runs, ws.results, evals=ws.evals)
+
+    def test_report_without_baseline_says_how_to_make_one(self):
+        text, failures = suite.report(self.result([{"K01": True, "K02": True, "R1": True}]))
+        self.assertIn("No baseline yet", text)
+        self.assertEqual(failures, [])
+
+    def test_report_same_or_better_passes_and_shows_before_after(self):
+        before = self.result([{"K01": True, "K02": False, "R1": True}] * 2, turns=60)
+        after = self.result([{"K01": True, "K02": True, "R1": True}] * 2, turns=40)
+        text, failures = suite.report(after, before)
+        self.assertEqual(failures, [])
+        self.assertIn("60 → 40", text)
+        self.assertIn("1.0 → 2.0 / 2", text)
+
+    def test_report_case_that_got_worse_fails(self):
+        before = self.result([{"K01": True, "K02": True, "R1": True}] * 2)
+        after = self.result([{"K01": True, "K02": True, "R1": True}, {"K01": True, "K02": True, "R1": False}])
+        text, failures = suite.report(after, before)
+        self.assertTrue(any("fx-a with-proven R1" in f for f in failures), failures)
+        self.assertIn("**worse:**", text)
+
+    def test_report_fewer_runs_than_baseline_fails(self):
+        before = self.result([{"K01": True, "K02": True, "R1": True}] * 2)
+        after = self.result([{"K01": True, "K02": True, "R1": True}])
+        _, failures = suite.report(after, before)
+        self.assertTrue(any("1 runs, the baseline has 2" in f for f in failures), failures)
+
+    def test_main_report_exit_code_follows_gate(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        before, after = pathlib.Path(tmp.name) / "b.json", pathlib.Path(tmp.name) / "a.json"
+        before.write_text(json.dumps(self.result([{"K01": True, "K02": True, "R1": True}])))
+        after.write_text(json.dumps(self.result([{"K01": False, "K02": True, "R1": True}])))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(suite.main(["report", str(after), str(before)]), 1)
+            self.assertEqual(suite.main(["report", str(before), str(before)]), 0)
+
+    def test_report_fixture_whose_runs_all_vanished_fails(self):
+        before = self.result([{"K01": True, "K02": True, "R1": True}])
+        after = self.result([])
+        _, failures = suite.report(after, before)
+        self.assertTrue(any("fx-a" in f and "0 runs" in f for f in failures), failures)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,43 @@
+# Eval suites
+
+A suite is a fixed set of fix evals, run the same way before and after a change to the harness. A change
+is kept only if no case got worse.
+
+**EV1** (`ev1.json`) is four fixtures, one per kind of work: review and fix a service (`fix-labs`), build
+a desk that refuses abuse (`fix-abuse`), write tests that catch planted bugs (`fix-qa`), and move a
+service to .NET 10 (`fix-upgrade`). Each runs three times with the whole harness installed, and hidden
+tests the run can't see grade it.
+
+## Running it
+
+Actions → `eval-suite` → Run workflow. `ref` is the harness to install (empty: the branch it runs on).
+It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret (`claude setup-token` on the account whose usage it
+spends) or `ANTHROPIC_API_KEY`. Twelve runs go one after another; each is about $9 to $11 of Claude Code's
+own estimate. One run per fixture (`runs: 1`) checks the plumbing.
+
+## Reading the result
+
+The summary has one row per fixture: runs, builds, planted problems fixed and old behaviour kept (the
+average run), and the median run's turns, tokens (subagents included, cache reads left out), cost and
+minutes. With a baseline, each cell reads `before → after`, and any case that passes in fewer runs than
+before is listed as worse and fails the job.
+
+Each run that lost points is tagged:
+
+| Tag | Means |
+|---|---|
+| `left-nothing` | no service copy came back to grade |
+| `limit` | the run hit a usage or rate limit |
+| `error` | Claude Code ended in an error, or left no usage |
+| `no-build` | the hidden tests couldn't build against it |
+| `regression` | a test of what already worked failed |
+| `missed` | a planted problem stayed |
+
+## The baseline
+
+Download `suite-result` from a run at `main`, and commit its `ev1-result.json` here as
+`ev1-baseline.json`. Later runs compare against it. Move it forward only after a change passed.
+
+On the laptop the same pieces run by hand: `tools/run-round.sh` for each run into
+`runs/suite-<fixture>-<n>`, each fixture's `tools/grade-one.sh runs/suite-<fixture>-<n>/work with-proven-<n>
+results/<fixture>`, then `python3 tools/suite.py collect suites/ev1.json runs results` and `report`.

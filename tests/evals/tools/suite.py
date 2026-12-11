@@ -1,0 +1,189 @@
+"""An eval suite: a fixed set of fix evals run the same way before and after a change to the harness.
+
+    python3 tools/suite.py plan <suite.json> [runs]                  # the runs, as a JSON matrix
+    python3 tools/suite.py collect <suite.json> <runs> <results>     # one result file (JSON, to stdout)
+    python3 tools/suite.py report <result.json> [<baseline.json>]    # Markdown; exit 1 if a case got worse
+
+`<runs>` holds what each run kept, one folder per run named `suite-<fixture>-<n>` (its `usage.json`,
+`stderr.txt`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
+the runs graded as `<arm>-<n>`. A suite's result is a baseline once it is committed beside the suite as
+`<name>-baseline.json`; `report` compares against it with the eval gate's rule (`gate.py check`): a case
+that passes in fewer runs than before fails, and so do fewer runs.
+
+Each run gets tags for why it lost points, so a drop says where to look: `left-nothing` (no service copy
+came back), `limit` (it hit a usage or rate limit), `error` (Claude Code ended in an error), `no-build`,
+`regression` (a test of what already worked failed), `missed` (a planted problem stayed).
+"""
+import json
+import pathlib
+import re
+import statistics
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import gate  # noqa: E402
+import grade  # noqa: E402
+
+EVALS = pathlib.Path(__file__).resolve().parent.parent
+LIMIT = re.compile(r"usage limit|rate.?limit|limit reached|429|overloaded", re.IGNORECASE)
+
+
+def load(path):
+    return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+
+
+def plan(suite, runs=None):
+    n = int(runs or suite["runs"])
+    return [{"fixture": f, "n": i} for f in suite["fixtures"] for i in range(1, n + 1)]
+
+
+def tokens(usage):
+    """Every token the run used, its subagents included (modelUsage counts them), cache reads apart."""
+    models = usage.get("modelUsage") or {}
+    if models:
+        used = sum((m.get("inputTokens") or 0) + (m.get("outputTokens") or 0) + (m.get("cacheCreationInputTokens") or 0)
+                   for m in models.values())
+        cached = sum(m.get("cacheReadInputTokens") or 0 for m in models.values())
+        return used, cached
+    u = usage.get("usage") or {}
+    if not u:
+        return None, None
+    return ((u.get("input_tokens") or 0) + (u.get("output_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0),
+            u.get("cache_read_input_tokens") or 0)
+
+
+def run_record(kept, graded, manifest):
+    usage_file = kept / "usage.json"
+    text = usage_file.read_text(encoding="utf-8").strip() if usage_file.exists() else ""
+    usage = json.loads(text) if text else {}
+    stderr = (kept / "stderr.txt").read_text(encoding="utf-8", errors="replace") if (kept / "stderr.txt").exists() else ""
+    used, cached = tokens(usage)
+    tags = []
+    if graded is None:
+        tags.append("left-nothing")
+    if LIMIT.search(stderr) or LIMIT.search(str(usage.get("subtype") or "")):
+        tags.append("limit")
+    if usage.get("is_error") or (not usage and kept.exists()):
+        tags.append("error")
+    failed = []
+    if graded is not None:
+        if not graded["built"]:
+            tags.append("no-build")
+        failed = sorted(k for k, ok in graded["results"].items() if not ok)
+        if any(k in manifest["regressions"] for k in failed):
+            tags.append("regression")
+        if any(k in manifest["findings"] for k in failed):
+            tags.append("missed")
+    return {"turns": usage.get("num_turns"), "minutes": round((usage.get("duration_ms") or 0) / 60000, 1),
+            "cost": usage.get("total_cost_usd"), "tokens": used, "cache_reads": cached,
+            "failed": failed, "tags": tags}
+
+
+def collect(suite, runs_dir, results_dir, evals=EVALS):
+    out = {"suite": suite["name"], "arm": suite["arm"], "fixtures": {}}
+    arm = suite["arm"]
+    for fixture in suite["fixtures"]:
+        manifest = load(evals / fixture / "fixture.json")
+        folder = pathlib.Path(results_dir) / fixture
+        table = grade.grade(evals / fixture, folder)[1] if folder.is_dir() else {}
+        graded = {name: {"built": c["built"], "results": {k: ok for k, (ok, _) in c["results"].items()}}
+                  for name, c in table.items()}
+        kept_runs = sorted(pathlib.Path(runs_dir).glob(f"suite-{fixture}-*"), key=lambda p: int(p.name.rsplit("-", 1)[1]))
+        runs = {}
+        for kept in kept_runs:
+            n = kept.name.rsplit("-", 1)[1]
+            runs[n] = run_record(kept, graded.get(f"{arm}-{n}"), manifest)
+        scored = gate.scores({f"{arm}-{n}": graded.get(f"{arm}-{n}") or
+                              {"built": False, "results": {k: False for k in manifest["findings"] + manifest["regressions"]}}
+                              for n in runs})
+        # A fixture whose runs all vanished still has the arm, at no runs, so the gate sees fewer runs.
+        scored["arms"].setdefault(arm, {"runs": 0, "built": 0, "passes": {}})
+        out["fixtures"][fixture] = {
+            "findings": manifest["findings"], "regressions": manifest["regressions"],
+            "fixture_problems": grade.problems(manifest, table) if table else ["not graded"],
+            "scores": scored, "runs": runs,
+        }
+    return out
+
+
+def summary(fx, arm):
+    s = fx["scores"]["arms"].get(arm, {"runs": 0, "built": 0, "passes": {}})
+    runs = list(fx["runs"].values())
+    n = s["runs"] or 1
+
+    def median(key):
+        values = [r[key] for r in runs if r.get(key) is not None]
+        return statistics.median(values) if values else None
+
+    finding_passes = sum(s["passes"].get(k, 0) for k in fx["findings"])
+    regression_passes = sum(s["passes"].get(k, 0) for k in fx["regressions"])
+    return {"runs": s["runs"], "built": s["built"], "fixed": finding_passes / n, "kept": regression_passes / n,
+            "turns": median("turns"), "tokens": median("tokens"), "cost": median("cost"), "minutes": median("minutes")}
+
+
+def fmt(value, kind):
+    if value is None:
+        return "?"
+    if kind == "tokens":
+        return f"{value / 1000:,.0f}k"
+    if kind == "cost":
+        return f"${value:.2f}"
+    if kind in ("fixed", "kept"):
+        return f"{value:.1f}"
+    return f"{value:g}" if isinstance(value, float) else str(value)
+
+
+def report(result, baseline=None):
+    arm = result["arm"]
+    lines = [f"## {result['suite']}: {arm}", ""]
+    head = "| Fixture | Runs | Built | Fixed (avg) | Kept (avg) | Turns | Tokens | Cost | Minutes |"
+    lines += [head, "|---|---|---|---|---|---|---|---|---|"]
+    failures = []
+    for name, fx in result["fixtures"].items():
+        now = summary(fx, arm)
+        was = summary(baseline["fixtures"][name], arm) if baseline and name in baseline.get("fixtures", {}) else None
+
+        def cell(key, total=None):
+            text = fmt(now[key], key) + (f" / {total}" if total is not None else "")
+            return f"{fmt(was[key], key)} → {text}" if was else text
+
+        lines.append(f"| {name} | {now['runs']} | {cell('built')} | {cell('fixed', len(fx['findings']))} | "
+                     f"{cell('kept', len(fx['regressions']))} | {cell('turns')} | {cell('tokens')} | {cell('cost')} | {cell('minutes')} |")
+        if was:
+            bad, _ = gate.check(baseline["fixtures"][name]["scores"], fx["scores"])
+            failures += [f"{name} {line}" for line in bad]
+    lines += ["", "Turns, tokens, cost and minutes are the median run. Tokens leave out cache reads; cost is Claude Code's "
+              "own estimate (on a subscription it is usage, not a bill).", "", "| Fixture | Run | Tags | Failed cases |",
+              "|---|---|---|---|"]
+    for name, fx in result["fixtures"].items():
+        for n, r in fx["runs"].items():
+            lines.append(f"| {name} | {n} | {', '.join(r['tags']) or 'clean'} | {', '.join(r['failed']) or '-'} |")
+    problems = [f"{name}: {p}" for name, fx in result["fixtures"].items() for p in fx["fixture_problems"]]
+    if problems:
+        lines += ["", "**The fixture itself is off** (its original or reference graded wrong):"] + [f"- {p}" for p in problems]
+    if baseline:
+        lines += ["", "### Against the baseline", ""]
+        lines += [f"- **worse:** {f}" for f in failures] or ["- No case got worse."]
+    else:
+        lines += ["", "No baseline yet: commit this result as the suite's baseline to compare the next change against it."]
+    return "\n".join(lines), failures
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["plan"] and len(argv) in (2, 3):
+        print(json.dumps(plan(load(argv[1]), argv[2] if len(argv) == 3 else None)))
+        return 0
+    if argv[:1] == ["collect"] and len(argv) == 4:
+        print(json.dumps(collect(load(argv[1]), argv[2], argv[3]), indent=2, sort_keys=True))
+        return 0
+    if argv[:1] == ["report"] and len(argv) in (2, 3):
+        text, failures = report(load(argv[1]), load(argv[2]) if len(argv) == 3 else None)
+        print(text)
+        return 1 if failures else 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
