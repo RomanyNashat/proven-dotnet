@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace SkillSamples.Uploads;
@@ -20,7 +21,10 @@ public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time
     public async Task<string> SaveAsync(Stream content, UploadKind kind, CancellationToken ct)
     {
         var (extension, _) = FileSignature.Describe(kind);
-        var key = $"{time.GetUtcNow():yyyy/MM}/{Guid.CreateVersion7():N}{extension}";
+        // Invariant: "/" in a format is the culture's date separator (de-DE writes a dot), and ar-SA's
+        // calendar can make the year Hijri. Either would give a key Open refuses.
+        var month = time.GetUtcNow().ToString("yyyy'/'MM", CultureInfo.InvariantCulture);
+        var key = $"{month}/{Guid.CreateVersion7():N}{extension}";
         var path = SafePath.Under(root, key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".part";

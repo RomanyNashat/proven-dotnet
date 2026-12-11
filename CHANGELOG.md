@@ -8,6 +8,9 @@ from you. Until v1.0.0 nothing is meant to be installed yet.
   (year/month/32 hex digits/extension) before it becomes a path; `SafePath` still holds the result inside
   the root. A file that reached the folder another way is no longer served by name. `[0-9]`, not `\d`,
   which in .NET also takes Arabic-Indic digits. A story test and three tests of refused keys.
+- `SaveAsync` writes the month folder with `InvariantCulture` (`yyyy'/'MM`): in a format, `/` is the
+  culture's date separator, so `de-DE` wrote `2026.10`, and `ar-SA` can write a Hijri year. With the new
+  key check, every file saved that way would have come back 404. Tested under both cultures.
 - This closes CodeQL's high alert "Uncontrolled data used in path expression" on the sample: CodeQL
   doesn't count a `StartsWith` check as a path guard, and the key check it does count is also a real
   second line.

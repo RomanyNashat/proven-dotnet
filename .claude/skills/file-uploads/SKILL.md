@@ -121,7 +121,10 @@ public sealed class LocalFileStore(string root, long maxBytes, TimeProvider time
     public async Task<string> SaveAsync(Stream content, UploadKind kind, CancellationToken ct)
     {
         var (extension, _) = FileSignature.Describe(kind);
-        var key = $"{time.GetUtcNow():yyyy/MM}/{Guid.CreateVersion7():N}{extension}";
+        // Invariant: "/" in a format is the culture's date separator (de-DE writes a dot), and ar-SA's
+        // calendar can make the year Hijri. Either would give a key Open refuses.
+        var month = time.GetUtcNow().ToString("yyyy'/'MM", CultureInfo.InvariantCulture);
+        var key = $"{month}/{Guid.CreateVersion7():N}{extension}";
         var path = SafePath.Under(root, key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".part";
@@ -259,6 +262,8 @@ cookie sign-in keeps antiforgery on.
 - `SafePath.Under` refuses `../../`, a rooted path, and a sibling folder whose name starts with the root's.
 - `Open` refuses a key the store never makes (`notes.jpg`, `2026/10/../../notes.jpg`, Arabic-Indic digits), and a
   file someone else put in the folder is not served.
+- A key saved while the server's culture is `de-DE` (a dot between date parts) or `ar-SA` (a Hijri
+  year) still opens: the month folder is written with `InvariantCulture`.
 - A file over the limit leaves no half file behind; a form over its limit is refused.
 - On a slim image (no ICU, no tzdata, UTC), a Windows-style `..\..\` name is stored inside the root too
   (production test).
