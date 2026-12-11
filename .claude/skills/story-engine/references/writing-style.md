@@ -65,7 +65,7 @@ means one thing. There are **two ways to fail it**, and you must avoid both:
 
 **Real actors only (stories):**
 - The actor is a real person/role ("As an admin", "As an operator", "As a participant") or a
-  *specific named* caller acting on something else ("As the Appointment service" calling Mawid).
+  *specific named* caller acting on something else ("As the Appointment service" calling the Scheduling service).
 - **Never a UI or a screen** — "As an admin reporting UI" is wrong; a UI is not an actor.
 - **Never the system describing itself** — "As the platform / As the system / As the service, I
   want every route to require a token" is wrong. That's the system stating its own internal rule,

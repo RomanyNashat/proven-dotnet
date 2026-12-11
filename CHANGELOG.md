@@ -3,6 +3,10 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.133 — a neutral example in the story rules
+- `story-review` and the story-engine writing style gave a named service as the example of a specific
+  caller. They now use a neutral one ("the Appointment service" calling the Scheduling service).
+
 ## 0.3.132 — the eval suite's noise floor
 - `suite.py noise <first> <second>`: two results of the suite at one commit, compared per fixture with
   the eval gate's noise rule. It prints the floor (the largest difference in a case's pass rate) and the

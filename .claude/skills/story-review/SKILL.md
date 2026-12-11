@@ -53,7 +53,7 @@ repo, and it does not change the code in Direction B — only the story map.
    As-a/I-want is full-mode only.
 2. **Real actor — never the system describing itself.** The actor is a person/role (an admin
    operator, a participant) or a *specific named* caller acting on something else (e.g. "the
-   Appointment service" calling Mawid). It is **never** a vague system-as-actor: **"As the
+   Appointment service" calling the Scheduling service). It is **never** a vague system-as-actor: **"As the
    platform / As the system / As the service, I want…" is a FAIL.** A story is something an actor
    *does*, not the system stating an internal property of itself. Two tells to catch:
    - **System-as-actor sentence:** "As the platform, I want every route to require a token" →
