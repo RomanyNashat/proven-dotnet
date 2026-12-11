@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
@@ -98,6 +99,28 @@ public sealed class UploadTests : IDisposable
         var key = await store.SaveAsync(new MemoryStream(Jpeg), UploadKind.Jpeg, CancellationToken.None);
         await using var file = store.Open(key);
         Assert.Equal(Jpeg.Length, file.Length);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]   // its date separator is a dot: "yyyy/MM" would come out 2026.10
+    [InlineData("ar-SA")]   // its calendar can be Hijri: the year would come out 1448
+    public async Task SaveAsync_UnderTheServersCulture_MakesAKeyOpenStillTakes(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var store = Store();
+            var key = await store.SaveAsync(new MemoryStream(Jpeg), UploadKind.Jpeg, CancellationToken.None);
+
+            Assert.StartsWith("2026/10/", key, StringComparison.Ordinal);
+            await using var file = store.Open(key);
+            Assert.Equal(Jpeg.Length, file.Length);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     [Fact]
