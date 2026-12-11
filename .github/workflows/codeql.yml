@@ -3,9 +3,10 @@
 # known type, against CodeQL's own line of 85%. Here C# is scanned from a real build of the code the
 # harness ships and tests, so CodeQL sees every reference; codeql-quality.py holds each scan to that 85%.
 #
-# Built for C#: the skill samples and the API they call, the Aspire sample, the Roslyn MCP server and its
-# tests, and the infra sample's services. Not built, on purpose: the eval fixtures, the trap and mutation
-# fixtures and the code-quality sample. They carry planted bugs and weak tests for the evals to find.
+# What is built for C#, and what is left out on purpose with the reason, is tools/ci/codeql-projects.txt.
+# codeql-projects.py check fails when a .csproj is in neither list, so a new project is never left
+# unscanned without anyone noticing. Python, JavaScript (the k6 and MongoDB scripts) and the workflows are
+# scanned without a build, as the default setup did.
 #
 # Default setup must be off (Settings, Code security, CodeQL analysis) for this workflow's results to be
 # accepted: GitHub refuses an advanced upload while default setup is on.
@@ -39,6 +40,8 @@ jobs:
             build-mode: manual
           - language: python
             build-mode: none
+          - language: javascript-typescript
+            build-mode: none
           - language: actions
             build-mode: none
     steps:
@@ -57,13 +60,16 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+      - name: Every C# project is built for the scan or skipped with a reason
+        if: matrix.language == 'csharp'
+        run: python3 tools/ci/codeql-projects.py check
       - name: Build the C# the harness ships and tests
         if: matrix.language == 'csharp'
         run: |
-          for p in tests/SkillSamples.Tests tests/SkillSamples.Aspire/Tests tests/ProvenRoslynMcp.Tests \
-                   tests/Infra/docker/src/OrderService.Api tests/Infra/docker/src/DailyReport.Job; do
-            dotnet build "$p" -c Release --no-incremental
-          done
+          python3 tools/ci/codeql-projects.py list > "$RUNNER_TEMP/codeql-projects"
+          while read -r p; do
+            dotnet build "$p" -c Release --no-incremental || exit 1
+          done < "$RUNNER_TEMP/codeql-projects"
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
