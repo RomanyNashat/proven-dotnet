@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.134 — EF and Dapper in one TransactionScope share one connection
+- The SQL Server sample that writes with EF Core and Dapper in one `TransactionScope` failed now and then
+  with "distributed transactions" on Linux. Dapper opened its own connection from the same setting and
+  relied on SqlClient handing back the one the transaction held, which SqlClient doesn't promise. The
+  write now opens EF's connection once and gives it to Dapper; a new test with pooling off proves it
+  doesn't depend on the pool.
+- `dotnet-upgrade` and its preflight message say the same: `Application Name` keeps one pool and shows the
+  service to the DBA, and a transaction across EF and Dapper shares EF's open connection.
+
 ## 0.3.133 — a neutral example in the story rules
 - `story-review` and the story-engine writing style gave a named service as the example of a specific
   caller. They now use a neutral one ("the Appointment service" calling the Scheduling service).

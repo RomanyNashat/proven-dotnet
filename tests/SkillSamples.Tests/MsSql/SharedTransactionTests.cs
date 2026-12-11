@@ -7,9 +7,12 @@ using Xunit;
 
 namespace SkillSamples.MsSql;
 
-// EF Core 10 adds its own Application Name to a SQL Server connection string that has none. Code that
-// writes with EF and with Dapper in one TransactionScope then opens two connections with different
-// strings, and the transaction is promoted to a distributed one, which .NET doesn't run on Linux.
+// A TransactionScope that opens a second SQL Server connection is promoted to a distributed transaction,
+// which .NET doesn't run on Linux. Code that writes with EF and with Dapper in one scope opens two:
+// always when the strings differ (EF Core 10 adds its own Application Name to a string that has none),
+// and sometimes even when they match, because SqlClient doesn't promise to hand the second open the
+// connection the transaction already holds. The write that stays local opens EF's connection once and
+// gives the same one to Dapper.
 public sealed class SharedTransactionTests(SqlDatabase database) : IClassFixture<SqlDatabase>
 {
     private sealed class Visit
@@ -35,8 +38,25 @@ public sealed class SharedTransactionTests(SqlDatabase database) : IClassFixture
         IF OBJECT_ID('VisitAudit') IS NULL CREATE TABLE VisitAudit (Id int IDENTITY PRIMARY KEY, VisitId int NOT NULL);
         """);
 
-    // The service's write: the visit through EF, its audit row through Dapper, both or neither.
+    // The service's write: the visit through EF, its audit row through Dapper, both or neither, on one
+    // connection. EF leaves a connection it didn't open itself open after SaveChanges.
     private static async Task BookAsync(string setting, string note)
+    {
+        using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+        await using (var context = new VisitsContext(new DbContextOptionsBuilder<VisitsContext>().UseSqlServer(setting).Options))
+        {
+            await context.Database.OpenConnectionAsync();
+            var visit = new Visit { Note = note };
+            context.Visits.Add(visit);
+            await context.SaveChangesAsync();
+            var connection = context.Database.GetDbConnection();
+            await connection.ExecuteAsync("INSERT INTO VisitAudit (VisitId) VALUES (@Id)", new { visit.Id });
+        }
+        scope.Complete();
+    }
+
+    // The same write as it is often first written: Dapper opens its own connection from the setting.
+    private static async Task BookOnTwoConnectionsAsync(string setting, string note)
     {
         using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         await using (var context = new VisitsContext(new DbContextOptionsBuilder<VisitsContext>().UseSqlServer(setting).Options))
@@ -51,11 +71,11 @@ public sealed class SharedTransactionTests(SqlDatabase database) : IClassFixture
     }
 
     [Fact]
-    public async Task Trap_NoApplicationName_EfAndDapperInOneScope_NeedADistributedTransaction()
+    public async Task Trap_NoApplicationName_EfAndDapperOnTwoConnections_NeedADistributedTransaction()
     {
         await CreateTablesAsync();
 
-        var booking = await Record.ExceptionAsync(() => BookAsync(database.ConnectionString, "no name"));
+        var booking = await Record.ExceptionAsync(() => BookOnTwoConnectionsAsync(database.ConnectionString, "no name"));
 
         Assert.NotNull(booking);
         Assert.Contains("distributed", booking.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -70,7 +90,7 @@ public sealed class SharedTransactionTests(SqlDatabase database) : IClassFixture
         await CreateTablesAsync();
         var setting = new SqlConnectionStringBuilder(database.ConnectionString) { ApplicationName = "visits-api" }.ConnectionString;
 
-        // When: a visit is booked with its audit row in one scope, on EF Core 10
+        // When: a visit is booked with its audit row in one scope, on EF's one connection, on EF Core 10
         await BookAsync(setting, "named");
 
         // Then: both rows are there, in one local transaction

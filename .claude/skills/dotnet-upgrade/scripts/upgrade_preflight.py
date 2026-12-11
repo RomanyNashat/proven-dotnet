@@ -249,7 +249,7 @@ def npgsql_connection_lifetime(service):
 
 
 @check("sqlserver-application-name", "behaviour", "EF Core 10", "EF Core adds an Application Name to SQL Server connection strings",
-       "Set Application Name yourself: EF and non-EF code on the same database otherwise use separate pools, and a transaction across them can become distributed.")
+       "Set Application Name yourself: EF and non-EF code on the same database otherwise use separate pools. A transaction across both still shares EF's one open connection, or it can become distributed.")
 def sqlserver_application_name(service):
     if "Microsoft.EntityFrameworkCore.SqlServer" not in service.packages():
         return
