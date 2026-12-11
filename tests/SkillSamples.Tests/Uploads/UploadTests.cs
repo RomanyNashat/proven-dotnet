@@ -102,12 +102,21 @@ public sealed class UploadTests : IDisposable
     }
 
     [Theory]
-    [InlineData("de-DE")]   // its date separator is a dot: "yyyy/MM" would come out 2026.10
-    [InlineData("ar-SA")]   // its calendar can be Hijri: the year would come out 1448
-    public async Task SaveAsync_UnderTheServersCulture_MakesAKeyOpenStillTakes(string culture)
+    [InlineData("de-DE", null)]           // its date separator is a dot: "yyyy/MM" would come out 2026.10
+    [InlineData("ar-SA", "UmAlQura")]     // the Hijri calendar pinned: the year would come out 1448
+    [InlineData("ar-SA", "Gregorian")]    // the year stays 2026, but ar-SA's separator can be a right-to-left mark and "/"
+    public async Task SaveAsync_UnderTheServersCulture_MakesAKeyOpenStillTakes(string culture, string? calendar)
     {
+        // The calendar is pinned, not left to ar-SA's default, which differs between ICU versions.
+        var pinned = (CultureInfo)CultureInfo.GetCultureInfo(culture).Clone();
+        pinned.DateTimeFormat.Calendar = calendar switch
+        {
+            "UmAlQura" => new UmAlQuraCalendar(),
+            "Gregorian" => new GregorianCalendar(),
+            _ => pinned.DateTimeFormat.Calendar,
+        };
         var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentCulture = pinned;
         try
         {
             var store = Store();

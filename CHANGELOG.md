@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.131 — a request method can't forge a log line; the upload test pins its calendars
+- `api-design`: `UnexpectedExceptionHandler` logs the request method with its line endings replaced. The
+  method is the caller's text and not every host checks it: TestServer hands one with CR/LF straight
+  through, and the line after it would read as a log entry of its own. A story test shows it. This closes
+  CodeQL's medium alert "Log entries created from user input" on the sample.
+- `file-uploads`: the ar-SA case of the culture test pins its calendar, Hijri (UmAlQura) and Gregorian,
+  instead of relying on ICU's default. Against the old `yyyy/MM` line both fail, the Gregorian one too:
+  ar-SA's date separator is a right-to-left mark (U+200F) followed by "/".
+
 ## 0.3.130 — a stored file opens only by a key the store made
 - `file-uploads`: `LocalFileStore.Open` refuses any key that isn't the shape `SaveAsync` makes
   (year/month/32 hex digits/extension) before it becomes a path; `SafePath` still holds the result inside

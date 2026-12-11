@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using SkillSamples.Production;
 using Xunit;
 
@@ -38,6 +39,39 @@ public sealed class ApiTests
         map(app);
         await app.StartAsync();
         return app;
+    }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
+    public async Task Story_AMethodWithALineBreak_CantForgeASecondLogLine()
+    {
+        // Given a host that hands the app the request method as it came (TestServer here; a custom server
+        // or a proxy that doesn't check could too), with a line break and a made-up log line after it
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders().AddFakeLogging();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<UnexpectedExceptionHandler>();
+        await using var app = builder.Build();
+        app.UseExceptionHandler();
+        app.Run(_ => throw new InvalidOperationException("boom"));
+        await app.StartAsync();
+
+        // When that request fails with an unexpected exception
+        var context = await app.GetTestServer().SendAsync(c =>
+        {
+            c.Request.Method = "GET\r\n2026-12-11 09:00:00 INFO payment refunded";
+            c.Request.Path = "/boom";
+        });
+
+        // Then it answers 500 and the logged method stays on one line
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        var logged = app.Services.GetFakeLogCollector().GetSnapshot()
+            .Single(r => r.Category == typeof(UnexpectedExceptionHandler).FullName);
+        var method = logged.StructuredState!.Single(p => p.Key == "Method").Value!;
+        Assert.DoesNotContain('\n', method);
+        Assert.DoesNotContain('\r', method);
+        Assert.DoesNotContain('\n', logged.Message);
     }
 
     [Fact]

@@ -76,8 +76,10 @@ public sealed class UnexpectedExceptionHandler(IProblemDetailsService problemDet
             return true;   // the client went away: nothing to answer, nothing to alert on
         }
 
+        // The method is the caller's text, and not every host checks it (TestServer hands it on as it came).
+        // A line break in it would forge a second log entry.
         logger.LogError(exception, "Unhandled {ExceptionType} on {Method} {Route}",
-            exception.GetType().Name, http.Request.Method, http.GetEndpoint()?.DisplayName);
+            exception.GetType().Name, http.Request.Method.ReplaceLineEndings(" "), http.GetEndpoint()?.DisplayName);
 
         http.Response.StatusCode = StatusCodes.Status500InternalServerError;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
