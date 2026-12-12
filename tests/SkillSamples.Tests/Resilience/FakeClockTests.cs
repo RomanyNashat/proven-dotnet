@@ -25,8 +25,9 @@ public sealed class FakeClockTests
 
     private const string Gateway = "gateway";
 
-    // The trap's real call: under the 5-second timeout, so in production it never times out.
-    private static readonly TimeSpan CallUnderTheTimeout = TimeSpan.FromSeconds(1);
+    // The trap's real call: under the 5-second timeout, so in production it never times out, and long
+    // enough that the ticking clock passes 5 seconds first even when each 50 ms tick takes most of a second.
+    private static readonly TimeSpan CallUnderTheTimeout = TimeSpan.FromSeconds(4);
 
     // A 5-second timeout registered as a service registers its pipelines, with the test's clock in DI:
     // Polly's timeouts, delays and break durations then read that clock, which is what lets a test move them.
@@ -40,8 +41,8 @@ public sealed class FakeClockTests
     }
 
     // The trap: a helper that "waits" by moving the fake clock a second every 50 ms of real time, while a
-    // real one-second call is in flight. To the pipeline it took twenty seconds, so the 5-second
-    // timeout fires after a quarter of a second, in the test only.
+    // real four-second call is in flight. To the pipeline a second has passed every 50 ms, so the
+    // 5-second timeout fires after a quarter of a second, in the test only.
     private static async Task<T> WaitTickingAsync<T>(FakeTimeProvider clock, Task<T> work, TimeSpan? realStep = null)
     {
         while (!work.IsCompleted)
@@ -53,7 +54,7 @@ public sealed class FakeClockTests
     }
 
     [Fact]
-    public async Task Trap_ClockMovedOnARealTimer_TimesOutACallThatTakesOneSecond()
+    public async Task Trap_ClockMovedOnARealTimer_TimesOutACallUnderTheTimeout()
     {
         var clock = new FakeTimeProvider(Start);
         var (pipeline, sp) = PipelineOn(clock);

@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.135 — the fake-clock trap holds on a busy runner
+- `polly-resilience`'s trap test (a fake clock moved on a real timer while a real call is in flight) failed
+  now and then on Windows: its real call took one second, and when the runner stretched each 50 ms tick,
+  the call ended before the clock passed the 5-second timeout. The call now takes four seconds, still under
+  the timeout, and a new test ticking every 300 ms proves the trap shows on a slow machine.
+
 ## 0.3.134 — EF and Dapper in one TransactionScope share one connection
 - The SQL Server sample that writes with EF Core and Dapper in one `TransactionScope` failed now and then
   with "distributed transactions" on Linux. Dapper opened its own connection from the same setting and

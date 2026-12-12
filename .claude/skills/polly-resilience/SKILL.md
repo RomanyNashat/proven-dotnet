@@ -141,7 +141,7 @@ Register the test's `FakeTimeProvider` as `TimeProvider` in DI and Polly reads i
 and break durations all move when the test moves the clock. That is the point, and also the trap.
 
 **Never move a fake clock on a real-time timer while a real call is in flight.** A helper that advances
-the clock a second every 50 ms makes a one-second call look like twenty to the pipeline, so the timeout
+the clock a second every 50 ms makes a four-second call look like eighty to the pipeline, so the timeout
 fires in the test and never in production. The test then fails a correct fix, or passes a wrong one that
 dropped the timeout. Make the slow thing wait on the same clock and move it by the step you mean, or wait
 in real time and leave the clock alone.
@@ -149,31 +149,46 @@ in real time and leave the clock alone.
 <!-- sample: tests/SkillSamples.Tests/Resilience/FakeClockTests.cs -->
 ```csharp
     // The trap: a helper that "waits" by moving the fake clock a second every 50 ms of real time, while a
-    // real one-second call is in flight. To the pipeline it took twenty seconds, so the 5-second
-    // timeout fires after a quarter of a second, in the test only.
-    private static async Task<T> WaitTickingAsync<T>(FakeTimeProvider clock, Task<T> work)
+    // real four-second call is in flight. To the pipeline a second has passed every 50 ms, so the
+    // 5-second timeout fires after a quarter of a second, in the test only.
+    private static async Task<T> WaitTickingAsync<T>(FakeTimeProvider clock, Task<T> work, TimeSpan? realStep = null)
     {
         while (!work.IsCompleted)
         {
             clock.Advance(TimeSpan.FromSeconds(1));
-            await Task.WhenAny(work, Task.Delay(50));
+            await Task.WhenAny(work, Task.Delay(realStep ?? TimeSpan.FromMilliseconds(50)));
         }
         return await work;
     }
 
     [Fact]
-    public async Task Trap_ClockMovedOnARealTimer_TimesOutACallThatTakesOneSecond()
+    public async Task Trap_ClockMovedOnARealTimer_TimesOutACallUnderTheTimeout()
     {
         var clock = new FakeTimeProvider(Start);
         var (pipeline, sp) = PipelineOn(clock);
         using var _ = sp;
-        var api = new SlowDownstream(TimeSpan.FromSeconds(1));
+        var api = new SlowDownstream(CallUnderTheTimeout);
         var watch = Stopwatch.StartNew();
 
         var call = pipeline.ExecuteAsync(async token => await api.GetAsync(token)).AsTask();
 
         await Assert.ThrowsAsync<TimeoutRejectedException>(() => WaitTickingAsync(clock, call));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"real time was only {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Trap_OnABusyRunner_TheTickingClockStillOutrunsTheCall()
+    {
+        // A busy CI machine, Windows above all, can let a 50 ms delay take several times that. With a tick
+        // every 300 ms the clock has to pass 5 seconds before the real call ends, or the trap shows nothing.
+        var clock = new FakeTimeProvider(Start);
+        var (pipeline, sp) = PipelineOn(clock);
+        using var _ = sp;
+        var api = new SlowDownstream(CallUnderTheTimeout);
+
+        var call = pipeline.ExecuteAsync(async token => await api.GetAsync(token)).AsTask();
+
+        await Assert.ThrowsAsync<TimeoutRejectedException>(() => WaitTickingAsync(clock, call, TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]
