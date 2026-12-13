@@ -2,7 +2,7 @@
 """A story's progress in one file, so work resumes where it stopped after a compact or a new session.
 
 The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
-`.git/info/exclude`. Only this script writes it; the model asks it to.
+`.git/info/exclude`, with QA's `.qa/` and an untracked `nuget.config`. Only this script writes it; the model asks it to.
 
     ledger.py start KEY --title "..." [--risk normal|high]
     ledger.py step KEY <agent or check>              one done in this stage (story-check, qa-engineer, ...)
@@ -70,14 +70,21 @@ def save(repo: Path, key: str, data: dict) -> None:
     os.replace(temp, path)
 
 
+# Kept out of the commit: the ledger, QA's working files, and a nuget.config made on this machine to restore.
+# A nuget.config the repo already tracks stays tracked: an exclude line only hides untracked files.
+LOCAL_ONLY = (".claude/story/", ".qa/", "nuget.config")
+
+
 def exclude_from_git(repo: Path) -> None:
     info = repo / ".git" / "info"
     if not info.is_dir():
         return  # not a git repo, or a worktree whose info lives elsewhere: nothing to keep out
     exclude = info / "exclude"
     text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-    if ".claude/story/" not in text.split():
-        exclude.write_text(text + ("" if text.endswith("\n") or not text else "\n") + ".claude/story/\n", encoding="utf-8")
+    missing = [line for line in LOCAL_ONLY if line not in text.split()]
+    if missing:
+        exclude.write_text(text + ("" if text.endswith("\n") or not text else "\n") + "".join(f"{line}\n" for line in missing),
+                           encoding="utf-8")
 
 
 def since_reopened(task: dict, field: str) -> list[dict]:

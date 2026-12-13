@@ -351,9 +351,34 @@ class Story(unittest.TestCase):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
         self.ledger("start", "PROJ-124", "--title", "Another")
         exclude = (self.repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
-        self.assertEqual(1, exclude.count(".claude/story/"))
+        for line in (".claude/story/", ".qa/", "nuget.config"):
+            self.assertEqual(1, exclude.split().count(line), line)
         status = subprocess.run(["git", "status", "--porcelain"], cwd=self.repo, capture_output=True, text=True).stdout
         self.assertEqual("", status)
+
+    def test_story_the_story_files_and_a_local_nuget_config_never_reach_the_commit(self):
+        # Given a story under way: QA's working files in .qa/, and a nuget.config made on this machine to restore
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        (self.repo / ".qa").mkdir()
+        (self.repo / ".qa" / "story.md").write_text("AC1\n", encoding="utf-8")
+        (self.repo / ".qa" / "qa.trx").write_text("<TestRun/>\n", encoding="utf-8")
+        (self.repo / "nuget.config").write_text("<configuration/>\n", encoding="utf-8")
+        (self.repo / "Visit.cs").write_text("class Visit {}\n", encoding="utf-8")
+        # When the developer stages everything for the commit
+        git(self.repo, "add", "-A")
+        staged = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.repo, capture_output=True,
+                                text=True).stdout.split()
+        # Then only the code goes in
+        self.assertEqual(["Visit.cs"], staged)
+
+    def test_a_nuget_config_the_repo_already_tracks_stays_in_git(self):
+        (self.repo / "nuget.config").write_text("<configuration/>\n", encoding="utf-8")
+        git(self.repo, "add", "nuget.config")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "nuget")
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        (self.repo / "nuget.config").write_text("<configuration><packageSources/></configuration>\n", encoding="utf-8")
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=self.repo, capture_output=True, text=True).stdout
+        self.assertEqual(" M nuget.config\n", status)
 
     def test_a_key_that_could_leave_the_folder_is_refused(self):
         done = self.ledger("start", "../../etc", "--title", "x", ok=False)
