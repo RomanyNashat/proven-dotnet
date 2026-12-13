@@ -33,9 +33,10 @@ CAUSE = re.compile(r"^(?P<name>[^#\s][^#]*?)\s*#\s*cause:\s*\S")
 EXCLUDE = "/.claude/known-failing-tests.txt"
 GREEN = re.compile(r"\bPassed!|\bTest Run Successful\b")
 COMPILE_ERROR = re.compile(r"\berror CS\d{4}\b|\bBuild FAILED\b")
-# One failing test per line: vstest ("Failed Ns.Class.Test [12 ms]"), the xUnit runner ("Ns.Class.Test [FAIL]")
-# and Microsoft.Testing.Platform ("failed Ns.Class.Test (12ms)").
-FAILED_TEST = re.compile(r"^\s*(?:Failed (?P<vstest>.+?) \[[^\]]*\]"
+# One failing test per line: vstest ("Failed Ns.Class.Test [12 ms]", its duration in the brackets), the xUnit
+# runner ("Ns.Class.Test [FAIL]") and Microsoft.Testing.Platform ("failed Ns.Class.Test (12ms)"). The duration
+# keeps out any other line that starts with "Failed", like a script's own "Failed outside the Move tests: []".
+FAILED_TEST = re.compile(r"^\s*(?:Failed (?P<vstest>.+?) \[(?:< )?\d[^\]]*\]"
                          r"|(?:\[xUnit\.net [^\]]*\]\s*)?(?P<xunit>\S.*?) \[FAIL\]"
                          r"|failed (?P<mtp>.+?) \(\d[^)]*\))\s*$", re.M)
 FULL_HEADER = re.compile(r"^# full run: (?P<sha>[0-9a-f]{40}) on (?P<branch>\S+), (?P<day>\S+)", re.M)

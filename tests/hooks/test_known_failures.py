@@ -225,6 +225,17 @@ class Reading(unittest.TestCase):
         self.assertTrue(kf.is_known('A.B.C(value: "x") ', names))
         self.assertFalse(kf.is_known("A.B.CC", names))
 
+    def test_a_failed_test_line_carries_a_duration(self):
+        output = ("Failed outside the Move tests: []\n"
+                  "Failed tests: [Visits.CancelTests.Twice]\n"
+                  "  Failed Visits.CancelTests.Cancel_AnHourBefore_FreesTheSlot [12 ms]\n"
+                  "  Failed Visits.CancelTests.Cancel_Twice_Refuses [< 1 ms]\n"
+                  "  Failed Visits.OutboxTests.Relay_BrokerDown_Retries [2 m 3 s]\n"
+                  '  Failed Visits.SlotTests.Starts(at: "09:30 local") [4 ms]\n')
+        self.assertEqual(["Visits.CancelTests.Cancel_AnHourBefore_FreesTheSlot", "Visits.CancelTests.Cancel_Twice_Refuses",
+                          "Visits.OutboxTests.Relay_BrokerDown_Retries", 'Visits.SlotTests.Starts(at: "09:30 local")'],
+                         kf.failing_tests(output))
+
     def test_full_runs_are_unfiltered_whole_solution_runs(self):
         self.assertTrue(kf.full_run("dotnet test"))
         self.assertTrue(kf.full_run("cd svc && dotnet test Visits.sln --no-restore -v q"))
