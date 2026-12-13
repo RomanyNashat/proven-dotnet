@@ -39,7 +39,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: run as a script, its folder is already on the path, so the slot doesn't matter
 import commit_guard  # noqa: E402
 
 STAGES = ("prepare", "build", "review", "done")
