@@ -531,6 +531,17 @@ class RunsTheGateDidntSeeAtTheTime(unittest.TestCase):
         self.assertIn("no test names", held.stderr)
         self.assertIn("without cutting", held.stderr)
 
+    def test_story_a_line_from_claudes_own_counting_script_isnt_a_test_name(self):
+        # Given a red run counted by a script Claude wrote, whose output has a line that starts with "Failed"
+        self.s.edit(self.code)
+        self.s.test_run("Failed outside the Move tests: []\n"
+                        "Failed!  - Failed:    29, Passed:    43, Skipped:     0, Total:    72", failed=True)
+        # When the turn ends
+        held = self.s.done()
+        # Then the gate doesn't name that line as a failing test: it says the output has no test names
+        self.assertNotIn("outside the Move tests", held.stderr)
+        self.assertIn("no test names", held.stderr)
+
     def test_story_an_agents_baseline_in_another_repo_doesnt_hold_this_one(self):
         # Given this repo's change ran green, and an agent working in another repo starts with its own red baseline
         self.s.edit(self.code)
