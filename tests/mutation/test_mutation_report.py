@@ -67,6 +67,33 @@ class Stories(unittest.TestCase):
         self.assertIn("No mutants to judge on the lines changed since main.", result.stdout)
 
 
+    def rerun(self, statuses, path="RefillWindow.cs"):
+        """A second Stryker report for one file, as a run with every test against every mutant gives it."""
+        data = json.loads(self.report.read_text(encoding="utf-8"))
+        data["files"] = {k: v for k, v in data["files"].items() if k.endswith(path)}
+        for f in data["files"].values():
+            for m in f["mutants"]:
+                m["status"] = statuses.get(m["location"]["start"]["line"], m["status"])
+        rerun = self.repo / "rerun-report.json"
+        rerun.write_text(json.dumps(data), encoding="utf-8")
+        return rerun
+
+    def test_story_a_rerun_of_startup_code_with_every_test_replaces_that_files_results(self):
+        # Given a file whose survivors came from Stryker giving start-up code to the one test that started the
+        # host (the trial's endpoint file showed 58%), and that file run again with every test, where both die
+        rerun = self.rerun({16: "Killed", 19: "Killed"})
+        # When both reports are scored together
+        result = self.run_script("--rerun", str(rerun), "--min-score", "100")
+        # Then the rerun's results stand for that file, with no merging by hand
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("Mutation score: 100.00% (7 of 7 changes detected)", result.stdout)
+
+    def test_a_rerun_of_another_file_leaves_this_ones_results(self):
+        rerun = self.rerun({16: "Killed"}, path="NoSuchFile.cs")
+        result = json.loads(self.run_script("--rerun", str(rerun), "--json").stdout)
+        self.assertEqual({16, 19}, {m["line"] for m in result["missed"]})
+
+
 class Production(unittest.TestCase):
     def test_a_windows_report_with_backslashes_and_a_bom(self):
         tmp = Path(tempfile.mkdtemp(prefix="mutation win "))

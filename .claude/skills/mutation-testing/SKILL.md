@@ -53,6 +53,16 @@ python ~/.claude/skills/mutation-testing/scripts/mutation_report.py ../../Stryke
 - **A survived removal or negation is an outcome nobody asserts.** Usually the test checks that the call
   succeeded but not what it did: assert the state or the side effect.
 - **No coverage is a line no test runs.** That's a coverage gap first (`test-coverage`).
+- **A survivor on code that runs when the app starts** (endpoint mapping, `Program.cs`, service
+  registration), in tests that share one `WebApplicationFactory`: Stryker's per-test coverage gives that
+  code to the one test that started the host, so the others never run against it (a laptop trial's endpoint
+  file showed 58%, then 18 of 20 with every test). Run that file again with every test and score both runs
+  together; the second run's results stand for the files it holds:
+
+  ```bash
+  ~/.dotnet/stryker/dotnet-stryker --coverage-analysis off --mutate "**/AppointmentEndpoints.cs" --reporter json --output ../../StrykerRerun
+  python ~/.claude/skills/mutation-testing/scripts/mutation_report.py ../../StrykerOutput/reports/mutation-report.json --rerun ../../StrykerRerun/reports/mutation-report.json --since origin/main
+  ```
 - **An equivalent mutant** changes nothing observable. Leave it, and say why in the review; don't write a
   test that pins how the code is written.
 

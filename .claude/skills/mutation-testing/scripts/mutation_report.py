@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads Stryker.NET's JSON report and says which changes to the code the tests didn't notice.
 
-    python mutation_report.py <mutation-report.json> [--since REF] [--repo DIR] [--min-score N] [--json]
+    python mutation_report.py <mutation-report.json> [--rerun REPORT ...] [--since REF] [--repo DIR] [--min-score N] [--json]
 
 A mutant is the code with one small change (`>=` made `>`, a condition negated, a block removed). It is
 detected when a test fails on it (Killed, or Timeout), and missed when the tests still pass (Survived) or
@@ -12,6 +12,12 @@ and the like don't count, as in Stryker's own score.
 judged on the code it touched, not on the whole project. --min-score N exits 1 when the score is below N
 (a percentage), or when a mutant was missed and N is 100. With no mutants left to judge, it says so and
 exits 0.
+
+--rerun REPORT is a second Stryker run of some files, and its results stand for the files it holds. For
+code that runs when the app starts (endpoint mapping, Program.cs, service registration) in tests that share
+one host: Stryker's per-test coverage gives that code to the one test that started the host, so the rest
+never run against it. Run those files again with `--coverage-analysis off --mutate "<file>"` and pass the
+result here.
 """
 from __future__ import annotations
 
@@ -59,12 +65,20 @@ def shown(full: str, root: str) -> str:
     return full[len(base) + 1:] if base and full.startswith(base + "/") else full
 
 
-def read(report: Path, only: dict[str, set[int]] | None) -> dict:
+def files_of(report: Path) -> dict[str, tuple[dict, str]]:
+    """Each file's results by its full path, with the project root the report names."""
     data = json.loads(report.read_text(encoding="utf-8-sig"))
     root = data.get("projectRoot") or ""
+    return {str(Path(root, path).resolve() if not Path(path).is_absolute() else Path(path).resolve()).replace("\\", "/"): (f, root)
+            for path, f in data["files"].items()}
+
+
+def read(report: Path, only: dict[str, set[int]] | None, reruns: list[Path] | None = None) -> dict:
+    files = files_of(report)
+    for rerun in reruns or []:
+        files.update(files_of(rerun))  # a later run of a file replaces the earlier one's results
     mutants = []
-    for path, f in data["files"].items():
-        full = str(Path(root, path).resolve() if not Path(path).is_absolute() else Path(path).resolve()).replace("\\", "/")
+    for full, (f, root) in files.items():
         keep = only.get(full) if only is not None else None
         for m in f["mutants"]:
             line = m["location"]["start"]["line"]
@@ -85,13 +99,14 @@ def read(report: Path, only: dict[str, set[int]] | None) -> dict:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("report", type=Path)
+    p.add_argument("--rerun", type=Path, action="append", default=[], help="a later run of some files; its results stand for them")
     p.add_argument("--since")
     p.add_argument("--repo", type=Path, default=Path("."))
     p.add_argument("--min-score", type=float)
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     only = changed_lines(a.repo, a.since) if a.since else None
-    r = read(a.report, only)
+    r = read(a.report, only, a.rerun)
     if a.json:
         print(json.dumps(r, indent=2))
     elif r["score"] is None:

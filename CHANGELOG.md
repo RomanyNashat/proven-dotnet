@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.140 — start-up code scored with every test, without a merge by hand
+- In the laptop trial qa-scan showed the endpoint file at 58%: in tests that share one host, Stryker's
+  per-test coverage gives the route mapping to the one test that started the host. The session ran that
+  file again with every test (18 of 20) and merged the two reports by hand. `mutation_report.py --rerun
+  REPORT` now takes the second run, and its results stand for the files it holds; `mutation-testing` and
+  `/qa-scan` say when to run it.
+
 ## 0.3.139 — the go to review says who reviews, and a rework clears the review's ticks
 - In the laptop trial "Every task is done and passed QA. Review it?" was read as "review the code
   yourself". It now asks "Start the review?" and says three reviewer agents read the change, a fresh agent
