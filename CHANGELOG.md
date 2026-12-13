@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.138 — the done gate names only real failing tests
+- In the laptop trial the done gate held a turn with "the last `dotnet test` was red (outside the Move
+  tests:)": it had read a line from a counting script Claude wrote, `Failed outside the Move tests: []`, as
+  a failing test. A vstest failure line now needs its duration in the brackets (`[12 ms]`, `[< 1 ms]`,
+  `[2 m 3 s]`), so only real test names are named; a red run with none says how to get them.
+
 ## 0.3.137 — no commit while one of a story's agents is working
 - In the laptop trial the developer committed everything while tdd-guide was mid-rework: the commit took
   half-done work and a red test, and the branch switch that followed took the files out from under the
