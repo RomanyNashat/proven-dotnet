@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.139 — the go to review says who reviews, and a rework clears the review's ticks
+- In the laptop trial "Every task is done and passed QA. Review it?" was read as "review the code
+  yourself". It now asks "Start the review?" and says three reviewer agents read the change, a fresh agent
+  checks their findings, then qa-scan and the verdict: nothing for the developer to read yet. The task list
+  says "Waiting on you: start the review?".
+- After a NEEDS WORK verdict sent a task back to build, the task list still ticked "Verify the findings"
+  (and the reviewers and the QA scan) from the first round. Only the current review's steps tick them now.
+
 ## 0.3.138 — the done gate names only real failing tests
 - In the laptop trial the done gate held a turn with "the last `dotnet test` was red (outside the Move
   tests:)": it had read a line from a counting script Claude wrote, `Failed outside the Move tests: []`, as
