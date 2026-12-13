@@ -45,7 +45,9 @@ class Edges(unittest.TestCase):
 
     def test_the_exclude_line_goes_on_its_own_line(self):
         exclude = self.repo / ".git" / "info" / "exclude"
-        for before, after in (("*.log", "*.log\n.claude/story/\n"), ("*.log\n", "*.log\n.claude/story/\n"), ("", ".claude/story/\n")):
+        lines = ".claude/story/\n.qa/\nnuget.config\n"
+        for before, after in (("*.log", "*.log\n" + lines), ("*.log\n", "*.log\n" + lines), ("", lines),
+                              (".qa/\n", ".qa/\n.claude/story/\nnuget.config\n")):
             with self.subTest(before=before):
                 exclude.write_text(before, encoding="utf-8")
                 shutil.rmtree(self.repo / ".claude", ignore_errors=True)
