@@ -136,7 +136,9 @@ def build(data: dict, done: list[str]) -> dict:
         style = style_of(data)
         return {**step("run", f"{task['id']}: {task['title']} ({criteria}){hint}; build style {style}: "
                        f"{STYLE[style]}", ["tdd-guide"], task=task["id"]), "style": style}
-    return step("ask", "every task passed QA", question="Every task is done and passed QA. Review it?")
+    return step("ask", "every task passed QA", question="Every task is done and passed QA. Start the review? Three "
+                "reviewer agents read the change side by side, a fresh agent checks their findings, then qa-scan and the "
+                "verdict: nothing for you to read yet.")
 
 
 def outside_note(repo: Path, data: dict, base: str | None) -> str:
@@ -237,12 +239,15 @@ def todos(data: dict, now: dict) -> list[dict]:
         label = f"{task['id']}: {task['title']}" + (f" ({', '.join(task['criteria'])})" if task["criteria"] else "")
         label += {"awaiting QA": ", waiting for QA", "escalated": ", stopped after 3 tries: needs you"}.get(state, "")
         items.append((task["id"], label, f"Building {task['id']}", state == "done"))
-    items += [("go-review", "Waiting on you: review it?", "Waiting for the go to review", past("build")),
+    # A review that sent tasks back keeps its steps in the ledger until review starts again: only the current
+    # review's steps tick these.
+    reviewing = steps["review"] if data["stage"] == "review" else []
+    items += [("go-review", "Waiting on you: start the review?", "Waiting for the go to review", past("build")),
               ("reviewers", "Review (code, security, dba)", "Reviewing the change",
-               past("review") or all(r in steps["review"] for r in REVIEWERS)),
+               past("review") or all(r in reviewing for r in REVIEWERS)),
               ("verify-findings", "Verify the findings", "Verifying the findings",
-               past("review") or "verify-findings" in steps["review"]),
-              ("qa-scan", "QA scan", "Scanning the tests", past("review") or "qa-scan" in steps["review"]),
+               past("review") or "verify-findings" in reviewing),
+              ("qa-scan", "QA scan", "Scanning the tests", past("review") or "qa-scan" in reviewing),
               ("verdict", "Verdict", "Drawing the verdict", past("review") or (data["stage"] == "review" and verdict)),
               ("go-mr", "Waiting on you: the verdict's next step", "Waiting for the developer", past("review"))]
     current = current_item(data, now)
