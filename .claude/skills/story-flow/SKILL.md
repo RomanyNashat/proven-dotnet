@@ -98,4 +98,6 @@ python $S/ledger.py mr-notes PROJ-123                             # for the MR d
   back when a field is missing. Record from it: its `evidence` goes into `attempt`/`qa`, its `open` into
   `question add`. An agent that ran out of room says `stopped`, and the step runs again from there.
 - **The ledger** is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
-  `.git/info/exclude`. A compact or a new session resumes from it: `/wake-up` runs `next_step.py`.
+  `.git/info/exclude`. `ledger.py start` puts QA's `.qa/` and `nuget.config` there too, so the story's working
+  files and a nuget.config made on this machine to restore stay out of the commit. A nuget.config the repo
+  already tracks stays tracked; a story that must add one adds it with `git add -f nuget.config`. A compact or a new session resumes from it: `/wake-up` runs `next_step.py`.

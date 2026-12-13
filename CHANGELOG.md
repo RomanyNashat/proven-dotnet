@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.136 — a story's working files stay out of the commit
+- `ledger.py start` kept only the ledger (`.claude/story/`) out of git. In the laptop trial the developer
+  committed everything, and QA's `.qa/` folder (15 files, a 4,565-line test results file among them) and a
+  nuget.config made on that machine to restore went in with the code. `.qa/` and `nuget.config` now join
+  `.claude/story/` in `.git/info/exclude`. A nuget.config the repo already tracks stays tracked (an exclude
+  line hides only untracked files); a story that must add one uses `git add -f nuget.config`.
+
 ## 0.3.135 — the fake-clock trap holds on a busy runner
 - `polly-resilience`'s trap test (a fake clock moved on a real timer while a real call is in flight) failed
   now and then on Windows: its real call took one second, and when the runner stretched each 50 ms tick,
