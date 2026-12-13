@@ -131,8 +131,30 @@ class NextStepEdges(unittest.TestCase):
         self.planned(1)
         self.ledger("question", "PROJ-123", "add", "Do guardians see it?")
         self.passed("T1")
-        self.assertEqual("in_progress", self.status("Waiting on you: review it?"))
+        self.assertEqual("in_progress", self.status("Waiting on you: start the review?"))
         self.assertEqual("pending", self.status("Q1: Do guardians see it?"))
+
+    def test_story_the_go_to_review_says_agents_do_the_reviewing(self):
+        # Given every task passed QA
+        self.planned(1)
+        self.passed("T1")
+        # When the flow asks for the go to review
+        question = self.next()["question"]
+        # Then it says the agents review and the developer has nothing to read yet (in the trial "Review it?"
+        # was read as "review the code yourself")
+        self.assertIn("Start the review?", question)
+        self.assertIn("reviewer agents", question)
+        self.assertIn("nothing for you to read", question)
+        self.assertEqual("in_progress", self.status("Waiting on you: start the review?"))
+
+    def test_story_review_steps_start_over_when_review_sends_a_task_back(self):
+        # Given a review that ran in full and sent T1 back to build
+        self.reviewed()
+        self.ledger("verdict", "PROJ-123", "NEEDS WORK", "--tasks", "T1", "--evidence", "a move races a cancel")
+        self.ledger("stage", "PROJ-123", "build", "--decision", "send them")
+        # Then the list shows the review still to come, not ticked from the first round
+        for subject in ("Review (code, security, dba)", "Verify the findings", "QA scan", "Verdict"):
+            self.assertEqual("pending", self.status(subject), subject)
 
     def test_prepares_items_close_as_they_are_done_before_the_go(self):
         self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
