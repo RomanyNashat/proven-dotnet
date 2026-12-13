@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.137 — no commit while one of a story's agents is working
+- In the laptop trial the developer committed everything while tdd-guide was mid-rework: the commit took
+  half-done work and a red test, and the branch switch that followed took the files out from under the
+  agent. `ledger.py agent KEY start|done NAME` now marks an agent at work, and `ledger.py start` writes a
+  pre-commit hook (in the clone's own `.git/hooks`, never shared) that refuses a commit while a mark is
+  fresh and names who is working. A repo with its own pre-commit hook or a `core.hooksPath` is left alone
+  and told; a mark older than three hours no longer blocks; `--no-verify` always gets past.
+
 ## 0.3.136 — a story's working files stay out of the commit
 - `ledger.py start` kept only the ledger (`.claude/story/`) out of git. In the laptop trial the developer
   committed everything, and QA's `.qa/` folder (15 files, a 4,565-line test results file among them) and a

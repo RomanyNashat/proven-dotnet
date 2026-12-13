@@ -46,7 +46,16 @@ python $S/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json -
 python $S/ledger.py defer PROJ-123 "No visit id in the cancel log" --severity should --where VisitService.cs:88
 python $S/ledger.py show PROJ-123
 python $S/ledger.py mr-notes PROJ-123                             # for the MR description
+python $S/ledger.py agent PROJ-123 start tdd-guide --task T1      # before launching an agent
+python $S/ledger.py agent PROJ-123 done tdd-guide                 # when it comes back
 ```
+
+- **No commit while an agent works.** Mark every agent you launch (`agent ... start`, one per agent when they
+  run side by side) and clear it when it comes back (`agent ... done`), finished or stopped. `ledger.py start`
+  writes a pre-commit hook in the clone's own `.git/hooks` that refuses a commit while a mark is fresh and
+  says who is working; say so to the developer when it does. In the trial a commit made mid-rework took
+  half-done work and a red test. A repo with its own pre-commit hook or a `core.hooksPath` gets none, and
+  is told; a mark older than three hours no longer stops a commit; `git commit --no-verify` always gets past.
 
 - **The task list is the ledger's view.** `next_step.py PROJ-123 --todos` prints the list to show: the whole
   path from the first step (story check, each open question, the failing tests, the developer's go, the
