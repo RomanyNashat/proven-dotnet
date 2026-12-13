@@ -28,6 +28,9 @@ branch on evidence, with the scripts of `test-design` and `mutation-testing`. `S
    cd <test project> && ~/.dotnet/stryker/dotnet-stryker --since:<base> --reporter json --output ../.qa/stryker
    python "$M/mutation_report.py" .qa/stryker/reports/mutation-report.json --since <base> --json > .qa/mutation.json
    ```
+   A file the app runs at start-up (endpoint mapping, `Program.cs`) that scores low: run it again with every
+   test (`--coverage-analysis off --mutate "<file>" --output ../.qa/stryker-rerun`) and add
+   `--rerun .qa/stryker-rerun/reports/mutation-report.json` to `mutation_report.py` (`mutation-testing`).
    If Stryker can't be installed or run here, say so and go on without it: the verdict will be CAN'T SAY,
    never YES. Stryker is the slow part: once step 2's tests have run, start it in the background and do
    steps 4 and 5 while it works (they only read). Not beside step 2: both build the same project.
