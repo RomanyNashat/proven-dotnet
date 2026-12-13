@@ -24,6 +24,8 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py defer KEY "finding" --severity should|nit|non-blocking [--where file:line] [--task T2]
                                                      a finding review let through, for later
     ledger.py mr-notes KEY                            the rulings and what's left, for the MR description
+    ledger.py agent KEY start NAME [--task T1]        an agent goes to work: a commit waits until it's done
+    ledger.py agent KEY done NAME                     it came back (commit_guard.py, the pre-commit hook)
 
 A task closes only on QA's pass. After three failed attempts it is escalated and a fourth is refused.
 """
@@ -36,6 +38,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import commit_guard  # noqa: E402
 
 STAGES = ("prepare", "build", "review", "done")
 VERDICTS = ("READY", "NEEDS WORK", "NOT READY")
@@ -129,8 +134,17 @@ def run(args: argparse.Namespace) -> int:
                          "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})  # no-mutate: the clock only orders events: any start keeps the order
         exclude_from_git(repo)
         print(f"{key} started in prepare: {path}")
+        told = commit_guard.install_hook(repo)
+        if told:
+            print(told)
         return 0
     data = load(repo, key)
+    if args.command == "agent":
+        if args.action == "start":
+            commit_guard.mark(repo, key, args.name, args.task)
+        else:
+            commit_guard.unmark(repo, key, args.name)
+        return 0
     if args.command == "step":
         data["steps"].setdefault(data["stage"], [])
         if args.name not in data["steps"][data["stage"]]:
@@ -309,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--severity", required=True, choices=("should", "nit", "non-blocking")); s.add_argument("--where")
     s.add_argument("--task")
     s = sub.add_parser("mr-notes"); s.add_argument("key")
+    s = sub.add_parser("agent"); s.add_argument("key"); s.add_argument("action", choices=("start", "done"))
+    s.add_argument("name"); s.add_argument("--task")
     return run(p.parse_args(argv))
 
 
