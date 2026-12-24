@@ -128,7 +128,9 @@ def _ended(transcript: str | None) -> bool:
         except ValueError:
             continue
         if row.get("type") in ("user", "assistant"):
-            return row["type"] == "assistant" and (row.get("message") or {}).get("stop_reason") != "tool_use"
+            message = row.get("message") or {}
+            calls = [block for block in message.get("content") or [] if isinstance(block, dict) and block.get("type") == "tool_use"]
+            return row["type"] == "assistant" and not calls and message.get("stop_reason") != "tool_use"
     return True
 
 
@@ -158,7 +160,7 @@ def refusal(marks: list[dict]) -> str:
     first = marks[0]
     return (f"proven: not committing, still working: {who}.\n"
             "  A commit now takes its half-done work and a test run nobody checked. Wait for it to finish, then commit.\n"
-            f"  If it has finished: python \"{Path(__file__).resolve().with_name('ledger.py').as_posix()}\" agent "
+            f"  If it has finished: \"{Path(sys.executable).as_posix()}\" \"{Path(__file__).resolve().with_name('ledger.py').as_posix()}\" agent "
             f"{first['story']} done {first['agent']}\n"
             "  To commit anyway: git commit --no-verify")
 

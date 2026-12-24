@@ -52,7 +52,9 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
 - **No commit while an agent works.** The hooks mark each agent as it starts and see when it really ended, one a
   gate sent back included, so there is nothing to call. `ledger.py start` writes a pre-commit hook in the clone's
   own `.git/hooks` that refuses a commit while one of the story's agents works and says who; tell the developer
-  when it does. In the trial a commit made mid-rework took
+  when it does. Any agent that can change files counts, for the story open in this repo, even one asked something
+  else: both write the same tree. So does one from another session; if that session died, the refusal's command
+  clears it. In the trial a commit made mid-rework took
   half-done work and a red test. A repo with its own pre-commit hook or a `core.hooksPath` gets none, and
   is told; a mark older than three hours no longer stops a commit; `git commit --no-verify` always gets past.
 
