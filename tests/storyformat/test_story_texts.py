@@ -18,7 +18,7 @@ story_format = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(story_format)
 
 CHOSEN = re.compile(r"\b(?:choice|choose|chose|chosen)", re.IGNORECASE)
-OLD_FORMS = {"Gherkin": re.compile(r"Gherkin|Given/When/Then|^\s*(?:Scenario:|Given |When |Then )", re.MULTILINE),
+OLD_FORMS = {"Gherkin": re.compile(r"Gherkin|Given/When/Then|^\s*(?:Scenario:|Given |When .*\n(?:.*\n)*?\s*Then )", re.MULTILINE),
              "an As a sentence": re.compile(r"\bAs an?\b[^.]*?\bI want\b")}
 
 CRITERIA = r"(?:\w+\s+)?(?:acceptance[ -]criteria|criteria|criterion|scenarios?|ACs?)\b"
