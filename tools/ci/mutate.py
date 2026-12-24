@@ -42,6 +42,7 @@ TARGETS = {
     ".claude/skills/api-contract-evolution/scripts/contract_check.py": [("tests/contract", "test_contract_check.py")],
     ".claude/skills/story-check/scripts/plan_check.py": [("tests/plancheck", "test_plan_check.py")],
     ".claude/skills/story-check/scripts/story_check.py": [("tests/storycheck", "test_story_check.py")],
+    ".claude/skills/story-review/scripts/story_format.py": [("tests/storyformat", "test_story_format.py")],
 }
 COMPARE = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE,
            ast.LtE: ast.Gt, ast.In: ast.NotIn, ast.NotIn: ast.In, ast.Is: ast.IsNot, ast.IsNot: ast.Is}

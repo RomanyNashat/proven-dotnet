@@ -86,14 +86,17 @@ class Refusals(unittest.TestCase):
             self.refused(CLEAN.replace("#### Sub-task: Add the move endpoint and its rules", "**Sub-tasks**\n" + old), old, "[BE]")
 
     def test_any_tag_on_an_epic_or_a_story_is_refused(self):
-        self.refused(CLEAN.replace("Epic: Move", "Epic: [Booking] Move"), "## Epic: [Booking] Move an appointment", "no tag")
+        self.refused(CLEAN.replace("Epic: Move", "Epic: [Booking] Move"), "## Epic: [Booking] Move an appointment", "title of an epic")
         self.refused(CLEAN.replace("Story: Move", "Story: [Booking] Move"),
-                     "### Story: [Booking] Move an appointment to another slot", "no tag")
+                     "### Story: [Booking] Move an appointment to another slot", "title of a story")
 
     def test_a_story_without_criteria_is_refused_whether_the_section_is_empty_or_missing(self):
         self.refused(CLEAN.replace(BULLETS, ""), "**Acceptance criteria**", "no acceptance criteria")
         self.refused(CLEAN.replace("**Acceptance criteria**\n" + BULLETS, ""),
                      "### Story: Move an appointment to another slot", "no acceptance criteria")
+
+    def test_bullets_of_the_next_section_are_not_criteria(self):
+        self.refused(CLEAN.replace(BULLETS, "\n**Notes**\n" + BULLETS), "**Acceptance criteria**", "no acceptance criteria")
 
     def test_criteria_that_are_neither_bullets_nor_gherkin_are_refused(self):
         self.refused(CLEAN.replace(BULLETS, "The visit moves.\n"), "The visit moves.", "bullet")
@@ -103,6 +106,12 @@ class Refusals(unittest.TestCase):
 
     def test_bullets_when_gherkin_was_chosen_are_refused(self):
         self.refused("Fields: Criteria: Gherkin\n\n" + CLEAN, BULLETS.splitlines()[0], "Gherkin")
+        self.refused("Fields: Criteria: Gherkin\n\n" + CLEAN.replace(BULLETS, GHERKIN + "- and it is free again\n"),
+                     "- and it is free again", "Gherkin")
+
+    def test_plain_text_when_gherkin_was_chosen_is_refused(self):
+        self.refused("Fields: Criteria: Gherkin\n\n" + CLEAN.replace(BULLETS, "The visit moves.\nThe old slot is free.\n"),
+                     "The visit moves.", "Gherkin")
 
     def test_an_as_a_sentence_nobody_chose_is_refused(self):
         sentence = "As a patient, I want to move my visit, so that I don't have to call."
@@ -118,6 +127,7 @@ class Refusals(unittest.TestCase):
 
     def test_a_draft_with_no_story_is_refused(self):
         self.assertEqual([(1, "no story: a story starts with a heading, `### Story: ...`")], problems("# Clinic booking\n"))
+        self.assertEqual([1], [line for line, _ in problems("## Epic: Move an appointment\nPatients can move a visit.\n")])
 
     def test_every_fault_is_listed_in_order(self):
         draft = CLEAN.replace("Epic: Move", "Epic: [BE] Move").replace("Story: Move", "Story: [BE] Move").replace(BULLETS, "")
@@ -224,6 +234,11 @@ class CommandLine(unittest.TestCase):
         code, out, _ = self.run_main(draft, "--json")
         self.assertEqual((1, [6]), (code, [p["line"] for p in json.loads(out)["problems"]]))
 
+    def test_an_empty_draft_is_refused_not_a_crash(self):
+        code, out, _ = self.run_main(self.write("draft.md", ""))
+        self.assertEqual(1, code)
+        self.assertIn("no story", out)
+
     def test_a_clean_draft_exits_0_and_says_which_format(self):
         draft, team = self.write("draft.md", TEAM_CLEAN), self.write("ours.md", TEAM)
         code, out, _ = self.run_main(draft, "--format", team)
@@ -240,6 +255,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn("bad.md", err)
 
     def test_the_installed_teams_format_is_found_beside_the_skills_or_in_a_layers_folder(self):
+        self.assertEqual(SCRIPT.parents[3], story_format.HARNESS)
         self.assertIsNone(story_format.team_format(self.dir))
         layer = self.write("team-layer/story-format.md", TEAM)
         self.assertEqual(layer, story_format.team_format(self.dir))
