@@ -9,16 +9,16 @@ avoid "emit/surface/hardening"; say "request/response"), the do/don't pairs, and
 modes. `/stories` defaults to **simple** mode. Everything below refines it for story maps.
 
 **Simple mode shape (the default):**
-- **No `As a / I want / so that` sentence in simple mode.** That template is **full mode only**,
-  and only after the mode question is asked. Simple mode uses this shape: "Endpoint(s) to give
+- **No `As a / I want / so that` sentence**, in simple or full style, unless the developer chose it
+  (`Sentence: As a` in the draft's `Fields:` line). The default shape is: "Endpoint(s) to give
   the [actor] the ability to [verb]…", third-person (the Admin / the caller), or lead straight with
   the verb ("Returns…", "Lists…", "Ranks…"). Keep it to **one line**, and **drop it entirely** when
-  the title + Reference + scenarios already say it.
+  the title + Reference + criteria already say it.
 - **Epic** is 2–3 plain lines, no essay.
-- **Sub-tasks** are one short plain line each in simple mode (still `[BE]`); the header+body block
-  form is **full** mode.
+- **Sub-tasks** are a title and at most one short plain line in simple style; a title and a written
+  description is **full** style. No tag on either.
 - **Never "synthetic" or "preamble"** — use "test" and "shared facts". (See `skills/simplicity/`.)
-- The **Gherkin is never simplified** — full scenario coverage in both modes.
+- The **criteria are never simplified** — every real case in both styles.
 
 Examples (verb-led, simple):
 - ✅ "Returns a tournament's full report in one call."
@@ -26,7 +26,7 @@ Examples (verb-led, simple):
 - ✅ "Ranks the members inside one group against each other."
 - ❌ "a new endpoint that surfaces a comprehensive view…" (AI tell + same opener every time)
 
-Everything you write — epic descriptions, stories, scenarios, and sub-tasks — should read like a
+Everything you write — epic descriptions, stories, criteria, and sub-tasks — should read like a
 **clear ticket a teammate could pick up cold**: plain and human, but exact. Like a good team lead
 wrote it, not like an AI — and not like loose hallway slang either. This is a hard requirement, not a
 preference, and it applies to **all three levels**.
@@ -64,16 +64,15 @@ means one thing. There are **two ways to fail it**, and you must avoid both:
 - If a word isn't doing exact work, cut it. Don't pad the benefit, and don't dress it up.
 
 **Real actors only (stories):**
-- The actor is a real person/role ("As an admin", "As an operator", "As a participant") or a
-  *specific named* caller acting on something else ("As the Appointment service" calling the Scheduling service).
-- **Never a UI or a screen** — "As an admin reporting UI" is wrong; a UI is not an actor.
-- **Never the system describing itself** — "As the platform / As the system / As the service, I
-  want every route to require a token" is wrong. That's the system stating its own internal rule,
-  not an actor doing something. Rewrite from the human's side ("As an admin, I get 401 when my
-  token is missing or expired"), or demote it (next point).
+- The actor is a real person/role (the admin, an operator, a participant) or a
+  *specific named* caller acting on something else (the Appointment service calling the Scheduling service).
+- **Never a UI or a screen** — "an admin reporting UI" is wrong; a UI is not an actor.
+- **Never the system describing itself** — "the platform requires a token on every route" is wrong as a
+  story. That's the system stating its own internal rule, not an actor doing something. Rewrite from the
+  human's side ("An admin whose token is missing or expired gets 401"), or demote it (next point).
 - **Cross-cutting conventions are shared facts, not stories.** Auth-required, the pagination/sort/
   filter shape, the response envelope, the error→HTTP map — state these ONCE in a short
-  **Shared facts** block at the top of the map, not as their own `As a…` stories. Don't manufacture a system-actor story
+  **Shared facts** block at the top of the map, not as their own stories. Don't manufacture a system-actor story
   just to house a convention.
 
 **Keep implementation OUT of the story sentence:**
@@ -83,10 +82,10 @@ means one thing. There are **two ways to fail it**, and you must avoid both:
 
 **Before/after — story wording (stiff AND loose both fixed):**
 
-- ❌ *Stiff:* "As an admin reporting UI, I want counts of joined / withdrawn / invited / viewers
-  plus an acceptance rate, so I can show how participation converted regardless of tournament state."
-- ✅ "As an admin, I want to see how many people joined, withdrew, were invited, or only viewed a
-  tournament — plus the acceptance rate — so I can see how take-up went at any stage."
+- ❌ *Stiff:* "Provides the admin reporting UI with counts of joined / withdrawn / invited / viewers
+  plus an acceptance rate, showing how participation converted regardless of tournament state."
+- ✅ "Shows the admin how many people joined, withdrew, were invited, or only viewed a tournament, and the
+  acceptance rate, at any stage."
 
 **Before/after — loose/figurative wording (the trap this codebase fell into):**
 

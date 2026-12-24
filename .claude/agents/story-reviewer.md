@@ -37,6 +37,8 @@ unflagged bugs.
 - Auto-fix wording, references, sub-task shape, AC gaps, encoded bugs, and missing rationale. Do NOT
   silently "fix" a genuinely unclear value, a flag-vs-fix judgment, or a meaning-changing split —
   surface those under "needs your call."
+- Keep the form of criteria the developer chose: bullets, or Gherkin when the draft's `Fields:` line says
+  `Criteria: Gherkin`. Never turn one into the other. The same for the team's own format, when one is installed.
 - Never lower the acceptance-criteria bar to make coverage pass; add the missing branch instead.
 - Never invent story points; respect the estimation setting.
 - Read-only on the developer's repo and code — you only edit the story-map text.

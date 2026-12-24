@@ -1,7 +1,7 @@
 ---
 name: simplicity
 description: "Plain writing for what others read: docs, READMEs, emails, release notes, commit messages. Short, verb first, nothing that reads like a bot."
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Simplicity Skill
@@ -25,7 +25,7 @@ rationale all stay). The difference is density.
 - **simple** — tight and human. Each part is as short as it can be while still complete. One-line
   story descriptions, 2–3 line epics, one-line sub-task notes. No explainer prose, no padding.
   This is what a developer writes by hand.
-- **full** — the detailed style: fuller descriptions, header+body sub-task blocks, longer rationale.
+- **full** — the detailed style: fuller descriptions, sub-tasks with a written body, longer rationale.
   For when the reader genuinely wants the depth.
 
 **When to ask vs default:**
@@ -39,27 +39,27 @@ rationale all stay). The difference is density.
 
 ## 2. The template (simple mode — the default)
 
-Simple mode does **not** use the `As a / I want / so that` story sentence. That template belongs
-to **full mode only**, and only after the mode question is asked. Simple mode uses Romany's shape:
-describe the component plainly, third-person, terse.
+A story has no `As a / I want / so that` sentence in either mode, unless the developer chose it
+(`story-engine` §1.1). Describe the component plainly, third-person, terse. A team's own `story-format.md`
+wins over this template.
 
 ```
-## Epic: [short name]
+## Epic: Short name
 [2–3 plain lines: what the service does and who uses it. No essay.]
 
-### Story: [what it does, plainly — verb-led title]
-[ONE line in the shape: "Endpoint(s) to give the [actor] the ability to [verb] …" — or lead
- straight with the verb ("Returns …", "Lists …", "Ranks …"). Third-person (the Admin / the
- caller), NOT "As a … I want …". Skip this line entirely when the title + Reference + scenarios
- already say it.]
+### Story: What it does, plainly, verb first
+[ONE line: "Endpoint(s) to give the [actor] the ability to [verb] …" — or lead straight with the
+ verb ("Returns …", "Lists …", "Ranks …"). Third-person (the Admin / the caller). Skip it when the
+ title + Reference + criteria already say it.]
 
 Reference: `[METHOD /route]`
-[At most one extra line, and only for a real rule the scenarios don't show — e.g.
+[At most one extra line, and only for a real rule the criteria don't show — e.g.
  "Invited = status 4 (Pending)". Otherwise nothing.]
 
-```gherkin
-[scenarios — UNCHANGED, full coverage of the real cases]
-```
+**Acceptance criteria**
+- [one bullet per real case: the condition and the outcome in one sentence]
+
+#### Sub-task: The piece of work
 ```
 
 Examples of the simple description line (Romany's voice):
@@ -67,11 +67,10 @@ Examples of the simple description line (Romany's voice):
 - "Returns a challenge's full report in one call."
 - "Ranks the members inside one group against each other."
 
-**Full mode** (only when asked): may use the `As a [role], I want [x], so that [y]` sentence plus a
-fuller description. The mode question offers this; simple never uses it.
+**Full mode** (only when asked): a fuller description, and sub-tasks with a written body.
 
-The Gherkin is never simplified or trimmed in either mode. Simplicity applies to the prose around
-it, not the scenarios.
+The criteria are never simplified or trimmed in either mode. Simplicity applies to the prose around
+them.
 
 ---
 
@@ -115,7 +114,7 @@ From the rejected AI draft vs Romany's approved file. Copy the right column's ha
 | "The service adds the operational **hardening** a gateway-fronted PII endpoint needs…" | "Behind the gateway it limits requests per caller, sets strict response headers, and returns safe errors that don't leak SQL." |
 | Story description running 4–6 lines | Story description = one line (or none) |
 | "…**emits** meta, funnel, performance…" | "…**returns** meta, funnel, and performance…" |
-| Restating in prose what the Gherkin already says | Let the scenarios carry it — cut the prose |
+| Restating in prose what the criteria already say | Let the criteria carry it — cut the prose |
 | "a new endpoint that does X" (every story opens the same) | Vary it, lead with the verb: "Returns…", "Lists…", "Ranks…" |
 
 ---
@@ -196,7 +195,7 @@ out loud comes out.
 - Lead with the verb and name the real thing (the route, the table, the status).
 - No selling, no hedging, no AI throat-clearing ("This endpoint is designed to…").
 - Plain over clever, every time.
-- It's fine — often better — to say less. A title + reference + Gherkin with no description is a
+- It's fine — often better — to say less. A title + reference + criteria with no description is a
   perfectly good story.
 
 ---

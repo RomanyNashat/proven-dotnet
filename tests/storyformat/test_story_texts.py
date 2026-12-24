@@ -1,12 +1,25 @@
-"""The files that teach stories agree with each other: how many criteria a story has, and how the review grades it."""
+"""The files that teach stories agree with each other: the format, how many criteria a story has, and how the review
+grades it. What they show as a draft passes story_format.py."""
+import importlib.util
 import re
 import unittest
 from itertools import takewhile
 from pathlib import Path
 
-CLAUDE = Path(__file__).resolve().parents[2] / ".claude"
+ROOT = Path(__file__).resolve().parents[2]
+CLAUDE = ROOT / ".claude"
 REVIEW = CLAUDE / "skills/story-review/SKILL.md"
 REVIEWER = CLAUDE / "agents/story-reviewer.md"
+EVALS = CLAUDE / "skills/story-engine/evals/evals.md"
+ROUTING = ROOT / "tests/routing/requests.tsv"
+
+spec = importlib.util.spec_from_file_location("story_format", CLAUDE / "skills/story-review/scripts/story_format.py")
+story_format = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(story_format)
+
+CHOSEN = re.compile(r"\b(?:choice|choose|chose|chosen)", re.IGNORECASE)
+OLD_FORMS = {"Gherkin": re.compile(r"Gherkin|Given/When/Then|^\s*(?:Scenario:|Given |When .*\n(?:.*\n)*?\s*Then )", re.MULTILINE),
+             "an As a sentence": re.compile(r"\bAs an?\b[^.]*?\bI want\b")}
 
 CRITERIA = r"(?:\w+\s+)?(?:acceptance[ -]criteria|criteria|criterion|scenarios?|ACs?)\b"
 CAP = re.compile(
@@ -17,9 +30,25 @@ NUMBERS = {"five": 5, "six": 6, "seven": 7, "eight": 8}
 
 
 def story_files():
-    files = [CLAUDE / "commands/stories.md", REVIEW, REVIEWER]
+    """What teaches, writes or reviews a story."""
+    files = [CLAUDE / "commands/stories.md", CLAUDE / "skills/simplicity/SKILL.md", REVIEW, REVIEWER]
     files += [CLAUDE / "agents" / f"{name}.md" for name in ("business-analyst", "code-analyst")]
     return files + sorted((CLAUDE / "skills/story-engine").rglob("*.md"))
+
+
+def story_readers():
+    """What reads a story once it is written."""
+    return [CLAUDE / "agents/qa-engineer.md", *(CLAUDE / f"skills/{name}/SKILL.md" for name in ("story-check", "story-flow", "test-design"))]
+
+
+def taught(path):
+    """The file without the results of past eval runs: those are history."""
+    return re.split(r"^## Results", read(path), maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def blocks(text):
+    """(line, block) for each run of lines with no blank line in it."""
+    return [(text.count("\n", 0, m.start()) + 1, m.group(0)) for m in re.finditer(r"(?:^.*\S.*(?:\n|\Z))+", text, re.MULTILINE)]
 
 
 def read(path):
@@ -38,7 +67,7 @@ def dimensions():
 
 class CriteriaCount(unittest.TestCase):
     def test_no_story_file_caps_the_criteria(self):
-        found = [f"{f.relative_to(CLAUDE).as_posix()}:{line} {words}" for f in story_files() for line, words in caps(read(f))]
+        found = [f"{f.relative_to(CLAUDE).as_posix()}:{line} {words}" for f in story_files() + story_readers() for line, words in caps(read(f))]
         self.assertEqual([], found, "a story has as many criteria as it has real cases")
 
     def test_a_cap_is_seen_however_it_is_written(self):
@@ -47,6 +76,40 @@ class CriteriaCount(unittest.TestCase):
             self.assertTrue(caps(text), text)
         for text in ("criteria covering the real cases, not capped at a number", "AC1 to AC3 are covered", "1-2 lines"):
             self.assertFalse(caps(text), text)
+
+
+class Format(unittest.TestCase):
+    def test_no_story_file_teaches_the_be_tag(self):
+        found = [f"{f.name}:{n}" for f in [*story_files(), ROUTING] for n, line in enumerate(taught(f).splitlines(), 1)
+                 if "[BE]" in line and not (f == EVALS and "no tag" in line)]
+        self.assertEqual([], found, "titles carry no tag; only a team's format can ask for one")
+
+    def test_gherkin_and_the_as_a_sentence_are_only_shown_as_a_choice(self):
+        for name, pattern in OLD_FORMS.items():
+            found = [f"{f.name}:{line}" for f in story_files() for line, block in blocks(taught(f))
+                     if pattern.search(block) and not CHOSEN.search(block)]
+            found += [f"{ROUTING.name}:{n}" for n, line in enumerate(read(ROUTING).splitlines(), 1) if pattern.search(line)]
+            self.assertEqual([], found, f"{name}, and nothing near it says the developer chose it")
+
+    def test_every_draft_the_files_show_passes_the_script(self):
+        shown = [(f.name, m.group(2)) for f in story_files() if f != EVALS
+                 for m in re.finditer(r"^(`{3,})(?:markdown)?\n(.*?)^\1$", read(f), re.DOTALL | re.MULTILINE) if "### Story:" in m.group(2)]
+        self.assertGreaterEqual(len(shown), 2)
+        for name, draft in shown:
+            self.assertEqual([], story_format.check(draft), name)
+
+    def test_the_writers_and_the_reviewer_read_the_teams_format_first(self):
+        for f in (CLAUDE / "skills/story-engine/SKILL.md", REVIEW):
+            self.assertIn("story-format.md", read(f), f.parent.name)
+
+    def test_the_review_keeps_the_form_of_criteria_the_developer_chose(self):
+        for f in (REVIEW, REVIEWER):
+            self.assertRegex(re.sub(r"\s+", " ", read(f)), r"[Kk]eep the form of criteria the developer chose", f.name)
+
+    def test_the_evals_cover_gherkin_chosen_and_not_chosen(self):
+        cases = re.split(r"^### Case ", taught(EVALS), flags=re.MULTILINE)[1:]
+        self.assertTrue([c for c in cases if "Criteria: Gherkin" in c.split("**Must:**")[1]], "a case where it was chosen")
+        self.assertTrue([c for c in cases if "Given" in c.split("**Must not:**")[1]], "a case where it wasn't")
 
 
 class ReviewDimensions(unittest.TestCase):

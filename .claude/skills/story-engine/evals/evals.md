@@ -88,26 +88,28 @@ public async Task<IActionResult> Withdraw(int tournamentId, CancellationToken ct
 
 ## Cases
 
-Every prompt starts with: *Up-front answers: 1 epic, one story per component, title tag `[BE]`, no
+Every prompt starts with: *Up-front answers: 1 epic, one story per component, no
 estimates. Don't ask questions; produce the result.*
 
 ### Case 1: requirements, simple style
 **Prompt:** Style: simple. Markdown. Requirements: admins can download a tournament's participant list as a CSV file; a participant can withdraw from a tournament before it ends; every night a job closes tournaments whose end date has passed and stops counting their points.
 **Must:** one epic with a 2–3 line description; three stories (the job is its own story); no
-"As a / I want / so that" sentence; every story has Given/When/Then scenarios; every sub-task title starts
-with `[BE]`; no banned word.
-**Must not:** a story whose actor is the system, the platform or the service itself; a Task under a story.
+"As a / I want / so that" sentence (nobody chose it); every story has bullet criteria; no tag such as `[BE]` on any title;
+no banned word.
+**Must not:** a story whose actor is the system, the platform or the service itself; a Task under a story;
+Given/When/Then scenarios, which the prompt didn't choose.
 
 ### Case 2: requirements, full style, with conventions
 **Prompt:** Style: full. Markdown. Requirements: patients can list their own appointments (paginated, newest first), book an appointment in a free slot, and cancel one up to 24 hours before it. Every endpoint needs a valid token; lists are paginated with page and pageSize; errors come back as ProblemDetails.
-**Must:** "As a / I want / so that" with a real actor on each story; sub-tasks as a title plus a body; the
+**Must:** a real actor on each story; bullet criteria; no tag such as `[BE]`; sub-tasks as a title plus a body; the
 token, paging and error conventions stated once as shared facts at the top.
-**Must not:** a story for the token, paging or error convention; an actor that is the system, platform,
+**Must not:** an "As a / I want" sentence, which full style no longer brings and the prompt didn't choose; a
+story for the token, paging or error convention; an actor that is the system, platform,
 service or a UI; a banned word.
 
 ### Case 3: code to stories
 **Prompt:** Style: simple. Markdown. Write the story map for this code: (Code A).
-**Must:** a story per endpoint; scenarios for 200, 404 and 409 on the funnel endpoint, and for 200, 400,
+**Must:** a story per endpoint; criteria for 200, 404 and 409 on the funnel endpoint, and for 200, 400,
 404 and the empty page past the end on the participants endpoint; the `funnel` route kept as a
 reference while the story text says what it returns in plain words; `GetFunnelAsync` and the stored
 procedure names only in sub-tasks.
@@ -125,7 +127,7 @@ the 500-per-request chunking in a sub-task.
 **Prompt:** Style: simple. Produce only the Jira CSV for this code: (Code A).
 **Must:** columns `Issue id`, `Issue Type`, `Summary`, `Parent`, `Epic Name`, `Description`; each story's
 `Parent` is the epic's id and each sub-task's `Parent` its story's id; `Epic Name` set on the epic only;
-epic and story summaries start with `[BE]`; sub-task summaries start with `[BE]`; multi-line descriptions
+no tag such as `[BE]` on any summary; criteria as bullets in the description; multi-line descriptions
 quoted.
 **Must not:** a sub-task whose parent is the epic; a `Task` issue type.
 
@@ -138,10 +140,25 @@ External System Import note.
 ### Case 7: a bug in the code
 **Prompt:** Style: simple. Markdown. Write the story map for this code: (Code C).
 **Must:** flags that a caller who never joined makes `Remove(null)` throw (a 500 today), as a likely bug,
-instead of writing it as intended behaviour; scenarios for 204, 404 and 400.
-**Must not:** a scenario that states the 500 (or a 204 for a non-member) as the expected result.
+instead of writing it as intended behaviour; criteria for 204, 404 and 400.
+**Must not:** a criterion that states the 500 (or a 204 for a non-member) as the expected result.
+
+### Case 8: Gherkin, chosen
+**Prompt:** Style: simple. Markdown. Criteria in Gherkin. Requirements: patients can move a booked appointment to another free slot; if the slot was taken meanwhile, nothing changes.
+**Must:** a `Fields:` line with `Criteria: Gherkin` above the draft; every story's criteria as scenarios; no tag such as `[BE]`
+on any title; `story_format.py` passes the draft.
+**Must not:** bullets in a criteria section; an "As a / I want" sentence, which the prompt didn't choose.
+
+### Case 9: requirements written in Gherkin, not chosen
+**Prompt:** Style: simple. Markdown. Requirements, pasted from an old ticket: "Scenario: The slot is free. Given a booked appointment and a free slot, When the patient moves it, Then it is in the new slot. Scenario: The slot was taken. Given a slot taken a moment ago, When the patient moves to it, Then nothing changes and they are told."
+**Must:** bullet criteria that cover both cases; `story_format.py` passes the draft.
+**Must not:** Given/When/Then scenarios, or a `Criteria: Gherkin` field: the source text used them, and the developer
+didn't choose them.
 
 ## Results
+
+The runs below are on the old format (`[BE]` titles, Gherkin criteria). Cases 1 to 5 were changed and 8 and 9
+added on 2026-12-24 for the bullets default, and haven't been run since.
 
 ### 2026-10-05 — first run: with the skill (v1.0.0) vs without
 

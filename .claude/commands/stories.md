@@ -24,11 +24,12 @@ the command routes to the right agent from there.
 
 ```
 ├── Elicit: personas, goal/benefit, scope, constraints (one focused round)
-├── Up-front questions: how many epics? · story split (per component / grouped)? · title tag ([BE]/none/custom)?
+├── The team's own format, if one is installed (story-engine, top): read it first
+├── Up-front questions: how many epics? · story split (per component / grouped)?
 ├── Generate: Epic → Story → Sub-task hierarchy, INVEST-checked
 ├── Stories: one per component (endpoint / job / consumer / cron), behavior-level
-├── Acceptance criteria: Gherkin scenarios covering the real cases
-├── Sub-tasks: always [BE], header + body, grouped by real work
+├── Acceptance criteria: one bullet per real case (Gherkin only if the developer chose it)
+├── Sub-tasks: a title and a line or a short body, grouped by real work
 ├── Estimation? (Fibonacci — default no)
 ├── Review (story-reviewer): score the draft → auto-fix fails → report grade + fixes
 ├── Export? (Markdown / Jira CSV / both)
@@ -40,11 +41,12 @@ the command routes to the right agent from there.
 ```
 ├── Scope: source path → list folders → multi-select → "another path?" loop
 │         (+ "include git history for context?" — default no)
-├── Up-front questions: how many epics? · story split (per component / grouped)? · title tag ([BE]/none/custom)?
+├── The team's own format, if one is installed (story-engine, top): read it first
+├── Up-front questions: how many epics? · story split (per component / grouped)?
 ├── Read: code (primary, drives structure) + ADRs (rationale) [+ git if opted in]
 ├── Extract: service→Epic, component (endpoint/job/consumer/cron)→Story, class/method/repo/SP→Sub-task
-├── Acceptance criteria: Gherkin scenarios covering the real cases the code enforces
-├── Sub-tasks: always [BE], header + body, grouped by real work
+├── Acceptance criteria: one bullet per case the code enforces (Gherkin only if the developer chose it)
+├── Sub-tasks: a title and a line or a short body, grouped by real work
 ├── Translate cryptic names (e.g. funnel) in the story, keep the real reference
 ├── Rationale: attach ADR "why" as Design Rationale notes on the matching stories
 ├── Flag (never encode) anything that looks like a bug
@@ -56,7 +58,7 @@ the command routes to the right agent from there.
 ### Direction C — Stories → Code
 
 ```
-├── Take the approved stories + their Gherkin acceptance criteria
+├── Take the approved stories + their acceptance criteria
 ├── Hand each to /plan-feature (planner agent) → ordered, agent-assigned tasks
 ├── Implement via /tdd (test-first for the NEW code)
 └── Review via /full-review, verify via /verify
@@ -64,17 +66,21 @@ the command routes to the right agent from there.
 
 ### Key Design
 
-- **Three questions up front.** Before generating, ask: how many epics, how to split into stories
-  (one per component or grouped), and what title tag to use (`[BE]` default / none / custom). Honor
-  all three.
+- **Two questions up front.** Before generating, ask how many epics, and how to split into stories
+  (one per component or grouped). Honor both. Titles carry no tag, so there is nothing to ask about one.
+- **Criteria are bullets, and Gherkin is a choice.** One plain bullet per real case. A developer who asks
+  for Gherkin gets it, and the draft's `Fields:` line says so (`Criteria: Gherkin`). The same goes for an
+  "As a ..., I want ..." sentence (`Sentence: As a`). Never pick either for them.
+- **A team's format wins.** An installed `story-format.md` says how that team writes stories: where it
+  differs from this command, follow it.
 - **Stories are per meaningful component, not strictly per endpoint.** A component is an endpoint,
   a background job, a consumer, a cron/console job, or a scheduled task. The story describes what
   that component does for the user/business — never at DTO/artifact level.
 - **Translate jargon, keep the reference.** Cryptic names (e.g. a `funnel` route) get plain-word
   story text, but the real endpoint/component name stays as a reference.
-- **Sub-tasks: always `[BE]`, header + body, grouped by real work.** Each sub-task is a title plus
-  a short written description (not a bare bullet), carries the technical detail, and is grouped by
-  the actual work — not one per code artifact, not a fixed template.
+- **Sub-tasks are grouped by real work.** Each is a title plus one line (in full style, a short
+  written description), carries the technical detail, and is grouped by the actual work — not one per
+  code artifact, not a fixed template.
 - **Write plain, precise, and human** at every level — epics, stories, sub-tasks. Like a clear
   ticket: conversational but exact. Avoid both failure modes — too stiff (AI tells: leverage,
   utilize, ensure, enable…) and too loose (figurative/hallway shorthand and borrowed UI metaphors:
@@ -86,19 +92,20 @@ the command routes to the right agent from there.
   present. After generation, the `story-reviewer` agent scores the draft against INVEST and the story
   rules (voice/precision, real actor, granularity, sub-task hygiene, AC coverage, flags), auto-fixes
   what fails, and reports a pre-fix grade plus the fixes it made. This is a guard pointed at
-  its own output — slop is caught here, not by you. (See `skills/story-review/`.)
+  its own output — slop is caught here, not by you. (See `skills/story-review/`.) The format itself
+  is checked by `story_format.py`, not by eye: run it on the reviewed draft, and fix what it names.
 - **Code drives structure, ADRs drive rationale** (Direction B). ADRs attach as notes; they don't
   define structure.
 - **Two different test philosophies, kept separate.** Direction B reads existing behavior
   (characterization — same principle as `/coverage`). Direction C builds new code (TDD via `/tdd`).
-- **The hierarchy is Epic → Story → Sub-task.** Technical steps are Sub-tasks, not Tasks.
+- **The hierarchy is Epic → Story → Sub-task**, unless the team's format says its steps are Tasks.
 - **Estimation is optional and off by default.** Fibonacci points only when you ask.
 
 ### Export Formats
 
 | Format | File | Notes |
 |--------|------|-------|
-| Markdown | `stories.md` | Human-readable hierarchy tree with Gherkin AC and rationale |
+| Markdown | `stories.md` | Human-readable hierarchy tree with acceptance criteria and rationale |
 | Jira CSV | `stories-jira.csv` | Imports via Jira's External System Import (handles Epic→Story→Sub-task). Includes Issue id / Issue Type / Parent / Epic Name columns. |
 | Jira direct push | — | **Not in this version.** Documented as a future path in `skills/story-engine/` §7.3 (push epics/stories/sub-tasks straight to Jira via the Atlassian MCP connector). |
 

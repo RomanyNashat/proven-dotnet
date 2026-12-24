@@ -138,6 +138,10 @@ class Clean(unittest.TestCase):
     def test_bullets_pass(self):
         self.assertEqual([], problems(CLEAN))
 
+    def test_the_criteria_heading_may_be_in_arabic(self):
+        for heading in ("**معايير القبول**", "**معايير القبول:**", "#### معايير القبول"):
+            self.assertEqual([], problems(CLEAN.replace("**Acceptance criteria**", heading)), heading)
+
     def test_gherkin_passes_when_it_was_chosen_with_or_without_a_fence_and_a_number(self):
         chosen = "Fields: Criteria: Gherkin\n\n" + CLEAN
         self.assertEqual([], problems(chosen.replace(BULLETS, GHERKIN)))
