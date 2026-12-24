@@ -56,7 +56,6 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
     <!-- azure-deployment: a managed identity's token as the PostgreSQL password. -->
     <PackageReference Include="Azure.Core" />
     <!-- api-contract-evolution: the OpenAPI documents oasdiff compares. -->
