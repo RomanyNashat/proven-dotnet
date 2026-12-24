@@ -104,6 +104,23 @@ class AtWork(Repo):
         self.write("a1", CALLS, SAID, HELD, CALLS, SAID)
         self.goes_through()
 
+    def test_an_agent_in_the_middle_of_a_call_is_working_whatever_its_stop_reason(self):
+        # On 2.1.358 every row of a call says tool_use, its thinking included; the call itself is the surer sign
+        self.agent_starts()
+        self.agent_stops(CALLS, SAID)
+        call = {"type": "assistant", "message": {"stop_reason": None, "content": CALLS["message"]["content"]}}
+        thinks = {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [{"type": "thinking", "thinking": "..."}]}}
+        for last in (call, thinks):
+            self.write("a1", CALLS, SAID, HELD, last)
+            self.refused("tdd-guide")
+        self.write("a1", CALLS, SAID, HELD, call, SAID)
+        self.goes_through()
+
+    def test_the_command_in_the_refusal_names_a_python_that_is_there(self):
+        # `python` can be missing on Linux and be the Store's alias on Windows
+        self.agent_starts()
+        self.assertIn(f'"{Path(sys.executable).as_posix()}"', self.refused().stderr)
+
     def test_story_an_agent_the_developer_interrupted_stops_no_commit_after_the_turn(self):
         self.agent_starts(id="a1")
         self.agent_starts("qa-engineer", id="a2")
