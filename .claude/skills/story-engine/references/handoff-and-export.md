@@ -148,7 +148,7 @@ wizard.
 ### 7.3 Tickets — the steps before writing and before creating
 
 The main session does these steps, because the story agents have no tracker tools. The first two come before
-an agent starts, and what they find goes into its brief. The last two come after the review.
+an agent starts, and what they find goes into its brief. The last two start from its draft.
 
 With no tracker connected, say so in one line: nothing was searched and nothing can be created. Then write the
 draft (step 3) and give the CSV with its import steps (§7.2).
