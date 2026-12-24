@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.149 — an agent in the middle of a call is still working, whatever its transcript says beside it
+- After a gate sends an agent back, the commit guard reads its transcript to see whether it ended. It went by the
+  row's stop reason alone. A row that holds a call now counts as working, whatever the reason says.
+- The command in the refusal names the Python that runs the check, not `python`, which can be missing on Linux and
+  be the Store's alias on Windows.
+
 ## 0.3.148 — a commit waits for a working agent, whether or not anyone said it was working
 - The commit guard counted on the model calling `ledger.py agent ... start` before each agent. Now hooks do it: each
   agent of an open story is marked as it starts, and cleared when it really ends. One that a gate sent back is still
