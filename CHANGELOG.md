@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.146 — a ticket's criteria get their numbers when the build starts
+- Bullets and scenarios from a ticket have no numbers, and the plan check said "names AC1, which the story
+  doesn't have". It now says how many criteria need a number and how to write it, and so does the trace.
+  The numbers go in `story.md` only.
+- One criterion left without a number beside numbered ones was passed over in silence. Now the plan check,
+  `--require-all` and the ship verdict all stop on it.
+- A bold number (`**AC1**: ...`) reads the same in the plan check as in the trace.
+- Changing a ticket that's already there needs the same yes as creating one, after seeing what it says now
+  and what it will say. Going on after a failed run needs a new yes. The story agents may not reach a
+  tracker with any tool, Bash included.
+
 ## 0.3.145 — /stories looks before it writes, and creates tickets only after a yes
 - One file said tickets are never pushed and another offered it. Now four steps say how, in one place
   (`story-engine` §7.3): look for a ticket that's already there, look at the developer's newest ones, write
