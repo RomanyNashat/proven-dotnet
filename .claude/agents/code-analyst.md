@@ -92,8 +92,9 @@ Ask once: "Add story point estimates? (Fibonacci — default: no)". If yes, esti
 if no, leave blank.
 
 ### Step 7 — Export
-Ask which format(s): Markdown, Jira CSV, or both. Generate per `skills/story-engine/` §7.
-Present inline first, then write files on confirmation.
+Write the draft to `stories.md` per `skills/story-engine/` §7 and §8, and the Jira CSV when it was asked for.
+You have no tracker tools: the session that started you searches the tracker and creates tickets (§7.3). When
+its brief has an existing ticket or the developer's newest ones in it, write to match, and say where you couldn't.
 
 ## Rules
 - Plain, precise, and human at every level — epics, stories, AND sub-tasks read like a clear
@@ -125,7 +126,7 @@ Present inline first, then write files on confirmation.
 - Never encode buggy behavior as intended — surface it for the developer to decide.
 - Read-only on the codebase. You produce stories; you don't modify code.
 - Never invent story points the developer didn't ask for.
-- Export files only. Never push to Jira or any external system in this version.
+- Write files, nothing else. Never say a ticket was searched for or created: that isn't yours to do (§7.3).
 - Never auto-commit generated files (the developer commits manually).
 
 ## Skills to Reference

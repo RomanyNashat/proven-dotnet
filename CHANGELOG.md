@@ -3,6 +3,19 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.145 — /stories looks before it writes, and creates tickets only after a yes
+- One file said tickets are never pushed and another offered it. Now four steps say how, in one place
+  (`story-engine` §7.3): look for a ticket that's already there, look at the developer's newest ones, write
+  the draft in a file, create only after a yes. Everything else points there.
+- The main session does them, since the story agents have no tracker tools. With no tracker connected it says
+  nothing was searched, and gives the CSV.
+- The draft is shown with one line offering Gherkin. A create that timed out is searched for before it's
+  tried again.
+- The draft is now written to `stories.md` before you see it, not after you confirm. A file of that name that
+  isn't the draft is left alone.
+- Small fixes: a team's Tasks are the exception in `business-analyst` too, the sample sub-task is a heading, and
+  the review asks for a benefit rather than for "so that".
+
 ## 0.3.144 — stories come with bullets and no tag, and Gherkin is a choice
 - `/stories` writes acceptance criteria as bullets, one per real case. Ask for Gherkin and you get it, and
   the draft's `Fields:` line says so. Requirements that arrive in Given/When/Then aren't that choice.
