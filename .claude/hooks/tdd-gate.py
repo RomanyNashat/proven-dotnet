@@ -491,6 +491,17 @@ def checkpoint_first(event: dict) -> int:
     return 0
 
 
+def clear_ended_agents(event: dict) -> None:
+    """The commit guard's marks at the end of a turn (agents-at-work.py), in this launch: it is in the foreground."""
+    try:
+        spec = importlib.util.spec_from_file_location("agents_at_work", HERE / "agents-at-work.py")
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        hook.record(event)
+    except Exception:  # a missing or broken module never blocks the turn
+        pass
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -513,6 +524,8 @@ def main() -> int:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": event.get("hook_event_name") or "PostToolUse",
                                                      "additionalContext": said}}))
         return 0
+    if mode == "done":
+        clear_ended_agents(event)
     if mode in ("stop", "done"):
         code = stop(event, state) if mode == "stop" else done(event, state)
         save(path, state)

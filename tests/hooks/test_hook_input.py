@@ -127,6 +127,15 @@ class ArabicEvents(unittest.TestCase):
         self.assertEqual(("planner", 1), (line["agent"], line["tools"]))
 
     @on_every_page
+    def test_an_agent_in_an_arabic_folder_is_marked_at_work(self):
+        ledger = self.repo / ".claude" / "story" / "DEMO-1" / "ledger.json"
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text('{"stage": "build"}', encoding="utf-8")
+        self.run_hook("agents-at-work.py", {"hook_event_name": "SubagentStart", "agent_id": "a1", "agent_type": "tdd-guide",
+                                            "session_id": "s", "cwd": str(self.repo)})
+        self.assertTrue((ledger.parent / "running" / "a1").is_file(), "the agent wasn't marked")
+
+    @on_every_page
     def test_a_rename_in_an_arabic_worktree_is_denied(self):
         done = self.run_hook("worktree-guard.py", {"cwd": f"{self.repo}/.claude/worktrees/ملف", "tool_input": {"preview": False}})
         self.assertIn('"deny"', done.out)

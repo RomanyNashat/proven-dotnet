@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.148 — a commit waits for a working agent, whether or not anyone said it was working
+- The commit guard counted on the model calling `ledger.py agent ... start` before each agent. Now hooks do it: each
+  agent of an open story is marked as it starts, and cleared when it really ends. One that a gate sent back is still
+  working, and one you interrupted is cleared at the end of the turn. Agents that only read (`Explore`, `Plan`) don't
+  count. There is nothing to call any more; `ledger.py agent KEY done NAME` is left for a mark that stays by mistake.
+- The pre-commit hook passed in silence when the Python it names was gone after an upgrade. It now looks for another
+  one, and when it can't check at all and a mark is there, it says so. A clone gets the new hook at its next
+  `ledger.py start`.
+- One more process starts with each agent, not with each turn.
+
 ## 0.3.147 — the hooks read an Arabic path or prompt on Windows
 - Claude Code sends each hook its event as UTF-8, and Python on Windows read it in the machine's code page. An
   Arabic prompt was garbled in the journal. In a repo with an Arabic folder in its path, the journal wasn't kept

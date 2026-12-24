@@ -116,6 +116,17 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{PYTHON} {HOOKS}/agents-at-work.py"
+          }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "matcher": "*",

@@ -11,6 +11,7 @@ The hook's input field names aren't spelled out in the docs we have, so several 
 A missing transcript still logs the agent with tools = null. The file is trimmed to its newest half
 once it passes 1 MB. Any error is swallowed: a logging hook must never disturb the session.
 """
+import importlib.util
 import json
 import sys
 from collections import Counter
@@ -68,11 +69,24 @@ def append(line):
         f.write(json.dumps(line) + "\n")
 
 
+def note_stop(event):
+    """The commit guard's half of this event, in this one launch (agents-at-work.py)."""
+    spec = importlib.util.spec_from_file_location("agents_at_work", Path(__file__).resolve().parent / "agents-at-work.py")
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    hook.record(event)
+
+
 def main():
     try:
-        append(record(json.load(sys.stdin.buffer)))
-    except Exception:   # noqa: BLE001 - never disturb the session
-        pass
+        event = json.load(sys.stdin.buffer)
+    except ValueError:
+        return
+    for task in (note_stop, lambda stopped: append(record(stopped))):
+        try:
+            task(event)
+        except Exception:   # noqa: BLE001 - never disturb the session, and one never stops the other
+            pass
 
 
 if __name__ == "__main__":

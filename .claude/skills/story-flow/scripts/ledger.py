@@ -24,8 +24,9 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py defer KEY "finding" --severity should|nit|non-blocking [--where file:line] [--task T2]
                                                      a finding review let through, for later
     ledger.py mr-notes KEY                            the rulings and what's left, for the MR description
-    ledger.py agent KEY start NAME [--task T1]        an agent goes to work: a commit waits until it's done
-    ledger.py agent KEY done NAME                     it came back (commit_guard.py, the pre-commit hook)
+    ledger.py agent KEY done NAME                     it ended, and a commit still waits for it (commit_guard.py; the
+                                                     hooks mark agents and clear them on their own)
+    ledger.py agent KEY start NAME [--task T1]        the same mark by hand, where the hooks don't run
 
 A task closes only on QA's pass. After three failed attempts it is escalated and a fourth is refused.
 """
