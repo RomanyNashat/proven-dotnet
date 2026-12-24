@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.150 — an eval run counts only if it proves what it loaded
+- A baseline run could read something of the machine it ran on (a `CLAUDE.md` in a folder above it, the
+  account's servers, auto memory), and nothing in its result said so. Each run now keeps `loaded.json`, from the
+  session itself: skills, agents, plugins, servers, memory, and each instruction file it read.
+- `suite.py` doesn't score a run whose record is missing or shows anything else. The report fails and says why, and
+  the result can't be a baseline or a noise floor.
+- `run-round.sh` turns auto memory and MCP servers off in every arm, and refuses a run folder with instructions above
+  it before anything is paid for. `run-queue.sh` stops at a refused run, before the next one.
+- The arms take turns, and so do a suite's fixtures, so a slow hour or a usage limit falls on all of them alike.
+
 ## 0.3.149 — an agent in the middle of a call is still working, whatever its transcript says beside it
 - After a gate sends an agent back, the commit guard reads its transcript to see whether it ended. It went by the
   row's stop reason alone. A row that holds a call now counts as working, whatever the reason says.

@@ -180,6 +180,13 @@ jobs:
         run: python -m unittest discover tests/changed -v
       - name: The live evals' cost and turns report
         run: python -m unittest discover tests/livevals -v
+      # The runs' isolation is tested with the real Claude Code against a local server that refuses it: no model, no cost.
+      - name: Claude Code, from its lockfile
+        if: runner.os == 'Linux'
+        working-directory: tools/ci/claude-code
+        run: |
+          npm ci --no-fund --no-audit
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Eval gate (its own tests)
         run: python -m unittest discover tests/evals/tools -v
       # Each description still wins the requests it should answer, and no two read alike.

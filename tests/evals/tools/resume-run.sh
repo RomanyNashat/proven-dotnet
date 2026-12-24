@@ -6,6 +6,8 @@
 #   bash tests/evals/tools/resume-run.sh <run folder> <arm>
 set -euo pipefail
 RUN="$1"; ARM="$2"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$RUN/expected.json" ] || { echo "$RUN has no expected.json: it started before runs kept what they load, so it can't be proven; start it again" >&2; exit 1; }
 MODEL="${EVAL_MODEL:-claude-opus-5-5}"; EFFORT="${EVAL_EFFORT:-medium}"
 SID="$(python3 - "$RUN/transcript.jsonl" <<'PY'
 import json, sys
@@ -23,7 +25,10 @@ env -i PATH="$PATH" HOME="$RUN/home" DOTNET_CLI_HOME="$RUN/home" NUGET_PACKAGES=
   ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" HTTP_PROXY="${HTTP_PROXY:-}" \
   NO_PROXY="${NO_PROXY:-}" SSL_CERT_FILE="${SSL_CERT_FILE:-}" NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}" \
   REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-}" \
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 ENABLE_CLAUDEAI_MCP_SERVERS=false \
   claude -p "The run stopped on a usage limit. Carry on with the task from where you stopped; don't redo work that's done. Any agent that was cut off: launch it again." \
     --resume "$SID" --model "$MODEL" --effort "$EFFORT" --allowedTools "$TOOLS" \
-    --output-format stream-json --verbose > "$RUN/transcript-$n.jsonl" 2>> "$RUN/stderr.txt" || echo "claude exited $? (resume $n)" >> "$RUN/stderr.txt"
+    --settings "$RUN/observer.json" --strict-mcp-config \
+    --output-format stream-json --verbose < /dev/null > "$RUN/transcript-$n.jsonl" 2>> "$RUN/stderr.txt" || echo "claude exited $? (resume $n)" >> "$RUN/stderr.txt"
+python3 "$HERE/loaded.py" record "$RUN"
 echo "$RUN/transcript-$n.jsonl"
