@@ -138,6 +138,25 @@ class PlanCheck(unittest.TestCase):
         done = self.check(GOOD.replace("\n", "\r\n"))
         self.assertEqual(0, done.returncode, done.stdout)
 
+    def test_a_harness_without_the_criteria_module_is_told_what_to_do(self):
+        # The installer skips a skill the developer changed, so test-design can be missing or older than this script
+        skills = self.tmp / "skills"
+        script = skills / "story-check/scripts/plan_check.py"
+        script.parent.mkdir(parents=True)
+        shutil.copy(SCRIPT, script)
+        (self.tmp / "plan.md").write_text(GOOD, encoding="utf-8")
+        beside = skills / "test-design/scripts/story_criteria.py"
+        for older in (False, True):
+            with self.subTest(older=older):
+                if older:
+                    beside.parent.mkdir(parents=True)
+                    beside.write_text("def count():\n    pass\n", encoding="utf-8")
+                done = subprocess.run([sys.executable, str(script), str(self.tmp / "plan.md")], capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(2, done.returncode, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertRegex(done.stderr, r"test-design.scripts.story_criteria\.py")
+                self.assertIn("install", done.stderr)
+
     def test_story_two_tasks_that_meet_are_checked_against_each_other_before_task_one(self):
         # Given a plan whose tasks use each other's work but say nothing about how they meet
         plan = GOOD.replace(GOOD[GOOD.index("## Between tasks"):GOOD.index("## Builds on")], "")
