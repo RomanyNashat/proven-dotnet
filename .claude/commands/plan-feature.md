@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
 
 Delegate to the **planner** agent.
 
-1. Read the feature description provided by the user
+1. Read the feature description provided by the user. A story from a ticket goes into `story.md`, its criteria numbered there (`story-engine` §5)
 2. Grep/Read existing codebase to understand current patterns
 3. Decompose into ordered, atomic tasks with acceptance criteria
 4. Assign each task to the appropriate agent (tdd-guide, architect, etc.)

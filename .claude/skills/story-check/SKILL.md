@@ -107,6 +107,7 @@ python ~/.claude/skills/story-check/scripts/plan_check.py plan.md --story story.
 
 - **Scope:** every task names the criteria it serves (`**Serves**: AC1, AC3`) or says why the story needs it
   (`enabler: ...`); every criterion has a task. A task beyond the story is a question for its owner.
+  Criteria copied from a ticket with no numbers are counted: number them in `story.md`, not in the ticket.
 - **Design against what exists:** `## Builds on` cites what the repo already has (`uses: path:line `code``,
   checked against the file) and gives a reason for each new table or class (`new: ... — because ...`). A
   new one the repo already defines is named with its place.

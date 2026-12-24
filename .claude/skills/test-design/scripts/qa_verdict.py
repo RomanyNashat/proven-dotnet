@@ -49,6 +49,8 @@ def verdict(trace: dict, mutation: dict | None, accepts: dict[str, str]) -> dict
         reasons.append(f"{o} doesn't start with a criterion the story has")
     for u in trace.get("unnamed", []):
         reasons.append(f"{u} doesn't say who abuses it")
+    if trace.get("unnumbered"):
+        reasons.append(trace["unnumbered"])
     if mutation is None:
         notes.append("the tests' strength wasn't measured (no mutation report)")
     else:

@@ -232,6 +232,9 @@ It prints criterion, status and tests:
 - **failing:** one of them failed;
 - **not run:** none of its tests are in the results.
 
+A bullet or a scenario among the criteria with no `AC1:` can't be traced. The script counts them and
+`--require-all` fails, so one left without its number isn't passed over.
+
 Edge cases (`EC` lines) and abuse cases (`AB` lines) are traced the same way, by default; `--also abuse.md`
 reads the adversary's file beside the story, and an `AB` line that doesn't start with who abuses it is
 listed, as is an edge that doesn't start with a criterion the story has: it belongs to nothing. It also lists tests that name a criterion the

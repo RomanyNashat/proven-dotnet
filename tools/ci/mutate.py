@@ -39,8 +39,10 @@ TARGETS = {
     ".claude/hooks/compact-checkpoint.py": [("tests/hooks", "test_compact_checkpoint.py")],
     ".claude/skills/test-design/scripts/scope_check.py": [("tests/testdesign", "test_scope_check.py"),
                                                            ("tests/plancheck", "test_plan_check.py")],
+    ".claude/skills/test-design/scripts/story_criteria.py": [("tests/testdesign", "test_story_criteria.py")],
     ".claude/skills/api-contract-evolution/scripts/contract_check.py": [("tests/contract", "test_contract_check.py")],
-    ".claude/skills/story-check/scripts/plan_check.py": [("tests/plancheck", "test_plan_check.py")],
+    ".claude/skills/story-check/scripts/plan_check.py": [("tests/plancheck", "test_plan_check.py"),
+                                                         ("tests/testdesign", "test_story_criteria.py")],
     ".claude/skills/story-check/scripts/story_check.py": [("tests/storycheck", "test_story_check.py")],
     ".claude/skills/story-review/scripts/story_format.py": [("tests/storyformat", "test_story_format.py")],
 }
