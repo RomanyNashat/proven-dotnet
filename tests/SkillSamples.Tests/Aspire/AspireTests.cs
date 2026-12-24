@@ -28,7 +28,7 @@ public sealed class AspireTests
         }
     }
 
-    private static async Task<WebApplication> StartServiceAsync(List<Activity>? spans = null)
+    private static async Task<WebApplication> StartServiceAsync(List<Activity>? spans = null, Action<WebApplication>? map = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseTestServer();
@@ -42,8 +42,19 @@ public sealed class AspireTests
         var app = builder.Build();
         app.MapDefaultEndpoints();
         app.MapGet("/api/ping", () => "pong");
+        map?.Invoke(app);
         await app.StartAsync();
         return app;
+    }
+
+    private static async Task<List<string?>> RecordedPathsAsync(List<Activity> spans)
+    {
+        for (var i = 0; i < 20 && spans.Count == 0; i++)
+        {
+            await Task.Delay(100);   // the server span ends just after the response
+        }
+
+        return spans.Select(s => s.GetTagItem("url.path") as string).ToList();
     }
 
     // A downstream payments API that is having a bad minute: every POST gets a 503.
@@ -93,14 +104,43 @@ public sealed class AspireTests
 
         await app.GetTestClient().GetAsync("/health/live");
         await app.GetTestClient().GetAsync("/api/ping");
-        for (var i = 0; i < 20 && spans.Count == 0; i++)
-        {
-            await Task.Delay(100);   // the server span ends just after the response
-        }
 
-        var paths = spans.Select(s => s.GetTagItem("url.path") as string).ToList();
+        var paths = await RecordedPathsAsync(spans);
         Assert.Contains("/api/ping", paths);
         Assert.DoesNotContain("/health/live", paths);
+    }
+
+    [Fact]
+    [Trait(ProductionConditions.Trait, ProductionConditions.Story)]
+    public async Task Story_AnotherServiceInTheProcessAnswersFirst_OurRequestIsStillFoundInTheTraces()
+    {
+        // Given a service whose response is out while its request, and so its span, is still open
+        var spans = new List<Activity>();
+        var close = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await StartServiceAsync(spans, a => a.MapGet("/api/slow", async (HttpContext http) =>
+        {
+            await http.Response.Body.FlushAsync();   // the headers go out; the request stays open
+            await close.Task;
+        }));
+
+        // And another service in the same process (a test running beside this one) whose span is already recorded
+        var (payments, _) = await StartFailingPaymentsAsync();
+        await using var __ = payments;
+        await payments.GetTestClient().PostAsync("/payments", content: null);
+        for (var i = 0; i < 20 && spans.Count == 0; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.NotEmpty(spans);
+
+        // When our request is answered, and its span ends a moment after we start looking
+        using var answer = await app.GetTestClient().GetAsync("/api/slow", HttpCompletionOption.ResponseHeadersRead);
+        var looking = RecordedPathsAsync(spans);
+        close.SetResult();
+
+        // Then the other service's span doesn't end the search: ours is found
+        Assert.Contains("/api/slow", await looking);
     }
 
     [Theory]
