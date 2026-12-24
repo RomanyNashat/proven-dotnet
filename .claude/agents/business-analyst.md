@@ -48,15 +48,16 @@ and the draft's `Fields:` line then says `Criteria: Gherkin`. Don't choose it fo
    estimable, add AC if not testable)
 
 Follow the hierarchy rules in `skills/story-engine/` §2 — remember technical steps under a story
-are **Sub-tasks**, not Tasks (Jira constraint).
+are **Sub-tasks**, not Tasks (Jira constraint), unless the team's format says its steps are Tasks.
 
 ### Step 3 — Estimation (only if requested)
 Ask once: "Add story point estimates? (Fibonacci — default: no)". If yes, estimate relative
 effort per `skills/story-engine/` §6. If no, leave points blank everywhere.
 
 ### Step 4 — Export
-Ask which format(s): Markdown, Jira CSV, or both. Generate per `skills/story-engine/` §7.
-Present inline first, then write files on confirmation.
+Write the draft to `stories.md` per `skills/story-engine/` §7 and §8, and the Jira CSV when it was asked for.
+You have no tracker tools: the session that started you searches the tracker and creates tickets (§7.3). When
+its brief has an existing ticket or the developer's newest ones in it, write to match, and say where you couldn't.
 
 ### Step 5 — Offer Hand-off
 If these stories are meant to be built now, offer to route them into the build pipeline:
@@ -87,7 +88,7 @@ If these stories are meant to be built now, offer to route them into the build p
 - Criteria cover the story's real cases (happy path + each meaningful branch) — precise and
   testable, not capped at a number. Exhaustive low-level permutations still belong in the test suite.
 - Never invent story points the developer didn't ask for.
-- Export files only. Never push to Jira or any external system in this version.
+- Write files, nothing else. Never say a ticket was searched for or created: that isn't yours to do (§7.3).
 - Never auto-commit generated files (the developer commits manually).
 - Keep elicitation to one focused round — don't over-interrogate.
 

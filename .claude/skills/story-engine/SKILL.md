@@ -1,7 +1,7 @@
 ---
 name: story-engine
-description: "Turn requirements or code into epics, user stories and sub-tasks with acceptance criteria; export Markdown or a Jira CSV."
-version: 1.2.0
+description: "Turn requirements or code into epics, user stories and sub-tasks with acceptance criteria; export Markdown or a Jira CSV, or create the tickets after a yes."
+version: 1.3.0
 ---
 
 # Story Engine Skill
@@ -204,11 +204,13 @@ endpoint line and the sub-tasks). Translate the prose; never delete the real nam
 
 Example sub-task in full style (one valid shaping — not a template):
 
-> **Add the membership endpoint and service**
-> Add `POST /api/groups/{id}/members`. It takes the user id, calls `AddUserToGroupAsync`, and
-> returns the result — mapping group full → 409, no permission → 403, group/user missing → 404.
-> The service checks the group exists, isn't full, and the user isn't already in it before the
-> insert. Repo + Dapper detail lives in the next sub-task.
+```markdown
+#### Sub-task: Add the membership endpoint and service
+Add `POST /api/groups/{id}/members`. It takes the user id, calls `AddUserToGroupAsync`, and
+returns the result — mapping group full → 409, no permission → 403, group/user missing → 404.
+The service checks the group exists, isn't full, and the user isn't already in it before the
+insert. Repo + Dapper detail lives in the next sub-task.
+```
 
 ### 2.2 Splitting Heuristics
 
@@ -266,9 +268,10 @@ In `references/handoff-and-export.md`: read it when handing stories to the build
 
 In `references/handoff-and-export.md`: read it when handing stories to the build, estimating, or exporting Markdown or a Jira CSV.
 
-## 7. Export Formats
+## 7. Export Formats and Tickets
 
 In `references/handoff-and-export.md`: read it when handing stories to the build, estimating, or exporting Markdown or a Jira CSV.
+Read its §7.3 before writing a story too: it has the steps before writing one and before creating a ticket.
 
 ## 8. Output File Handling
 

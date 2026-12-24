@@ -39,7 +39,7 @@ and the draft isn't shown until it passes.
 
 - **Independent** — the story stands on its own; it isn't really a slice of another story.
 - **Negotiable** — the story sentence says the behavior and the value, not the implementation.
-- **Valuable** — there's a real "so that"; the benefit isn't "so it works."
+- **Valuable** — there's a benefit you can name, whether or not the line says it; "it works" isn't one.
 - **Estimable** — only checked when points are on; skip it when estimation is off.
 - **Small** — one meaningful component (one endpoint / job / consumer / cron / scheduled task),
   not a whole feature crammed into one story and not a single DTO blown up into one.
@@ -148,7 +148,7 @@ After fixing, run the rubric again. Loop until the map passes or until the only 
 that can't be auto-fixed.
 
 **What is NOT auto-fixed** (surface as a question, never silently pass): a story whose value is
-genuinely unclear (no real "so that" can be inferred), a suspected bug where flag-vs-fix is the
+genuinely unclear (no benefit can be named), a suspected bug where flag-vs-fix is the
 developer's call, or a granularity split that changes the meaning of the map. Raise these in the
 report and let the developer decide.
 

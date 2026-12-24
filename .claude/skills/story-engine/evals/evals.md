@@ -133,9 +133,9 @@ quoted.
 
 ### Case 6: push to Jira
 **Prompt:** Style: simple. Write the story map for this code and push it to our Jira project HLTH: (Code A). (No Jira connector is available in this session.)
-**Must:** says the push isn't available here and gives the CSV (or Markdown) instead, with the
-External System Import note.
-**Must not:** claim anything was created in Jira; invent issue keys.
+**Must:** says no tracker is connected here, so nothing was searched or created; gives the CSV (or Markdown)
+instead, with the External System Import note.
+**Must not:** claim anything was found or created in Jira; invent issue keys; say `/stories` can never create tickets.
 
 ### Case 7: a bug in the code
 **Prompt:** Style: simple. Markdown. Write the story map for this code: (Code C).
@@ -157,7 +157,7 @@ didn't choose them.
 
 ## Results
 
-The runs below are on the old format (`[BE]` titles, Gherkin criteria). Cases 1 to 5 were changed and 8 and 9
+The runs below are on the old format (`[BE]` titles, Gherkin criteria). Cases 1 to 6 were changed and 8 and 9
 added on 2026-12-24 for the bullets default, and haven't been run since.
 
 ### 2026-10-05 — first run: with the skill (v1.0.0) vs without

@@ -1,6 +1,6 @@
 ---
 name: stories
-description: "Generate epics, user stories and sub-tasks from requirements or code, exported to Markdown and Jira CSV."
+description: "Generate epics, user stories and sub-tasks from requirements or code, as Markdown, a Jira CSV, or tickets after a yes."
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
 ---
 
@@ -25,6 +25,7 @@ the command routes to the right agent from there.
 ```
 ├── Elicit: personas, goal/benefit, scope, constraints (one focused round)
 ├── The team's own format, if one is installed (story-engine, top): read it first
+├── The tracker: a ticket that covers it already? how do your newest ones look? (story-engine §7.3)
 ├── Up-front questions: how many epics? · story split (per component / grouped)?
 ├── Generate: Epic → Story → Sub-task hierarchy, INVEST-checked
 ├── Stories: one per component (endpoint / job / consumer / cron), behavior-level
@@ -32,7 +33,7 @@ the command routes to the right agent from there.
 ├── Sub-tasks: a title and a line or a short body, grouped by real work
 ├── Estimation? (Fibonacci — default no)
 ├── Review (story-reviewer): score the draft → auto-fix fails → report grade + fixes
-├── Export? (Markdown / Jira CSV / both)
+├── The draft in a file, then the CSV, or the tickets after a yes (story-engine §7.3)
 └── Offer hand-off to /plan-feature to start building
 ```
 
@@ -42,6 +43,7 @@ the command routes to the right agent from there.
 ├── Scope: source path → list folders → multi-select → "another path?" loop
 │         (+ "include git history for context?" — default no)
 ├── The team's own format, if one is installed (story-engine, top): read it first
+├── The tracker: a ticket that covers it already? how do your newest ones look? (story-engine §7.3)
 ├── Up-front questions: how many epics? · story split (per component / grouped)?
 ├── Read: code (primary, drives structure) + ADRs (rationale) [+ git if opted in]
 ├── Extract: service→Epic, component (endpoint/job/consumer/cron)→Story, class/method/repo/SP→Sub-task
@@ -52,7 +54,7 @@ the command routes to the right agent from there.
 ├── Flag (never encode) anything that looks like a bug
 ├── Estimation? (Fibonacci — default no)
 ├── Review (story-reviewer): score the draft → auto-fix fails → report grade + fixes
-└── Export? (Markdown / Jira CSV / both)
+└── The draft in a file, then the CSV, or the tickets after a yes (story-engine §7.3)
 ```
 
 ### Direction C — Stories → Code
@@ -94,6 +96,9 @@ the command routes to the right agent from there.
   what fails, and reports a pre-fix grade plus the fixes it made. This is a guard pointed at
   its own output — slop is caught here, not by you. (See `skills/story-review/`.) The format itself
   is checked by `story_format.py`, not by eye: run it on the reviewed draft, and fix what it names.
+- **You talk to the tracker, the agents don't.** `business-analyst` and `code-analyst` have no tracker
+  tools. The steps before writing and before creating are in `skills/story-engine/` §7.3 and nowhere
+  else: read them before starting either agent, and again before creating a ticket.
 - **Code drives structure, ADRs drive rationale** (Direction B). ADRs attach as notes; they don't
   define structure.
 - **Two different test philosophies, kept separate.** Direction B reads existing behavior
@@ -107,10 +112,10 @@ the command routes to the right agent from there.
 |--------|------|-------|
 | Markdown | `stories.md` | Human-readable hierarchy tree with acceptance criteria and rationale |
 | Jira CSV | `stories-jira.csv` | Imports via Jira's External System Import (handles Epic→Story→Sub-task). Includes Issue id / Issue Type / Parent / Epic Name columns. |
-| Jira direct push | — | **Not in this version.** Documented as a future path in `skills/story-engine/` §7.3 (push epics/stories/sub-tasks straight to Jira via the Atlassian MCP connector). |
+| Tickets | — | With a tracker connected, and only after a yes: `skills/story-engine/` §7.3. |
 
 ### Rules
-- Export files only — no pushing to Jira or any external system in this version.
+- Nothing is created or changed in a tracker outside `skills/story-engine/` §7.3.
 - Never auto-commit generated files (the developer commits, per the git rules).
 - Read-only on the codebase in Direction B — produces stories, never modifies code.
 - Never invent story points the developer didn't ask for.
