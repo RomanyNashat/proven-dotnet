@@ -1,7 +1,7 @@
 ---
 name: story-engine
-description: "Turn requirements or code into epics, user stories and sub-tasks with Gherkin acceptance criteria; export Markdown or a Jira CSV."
-version: 1.1.0
+description: "Turn requirements or code into epics, user stories and sub-tasks with acceptance criteria; export Markdown or a Jira CSV."
+version: 1.2.0
 ---
 
 # Story Engine Skill
@@ -23,22 +23,42 @@ the epic/story/task hierarchy mirrors the actual implementation. **ADRs drive th
 they answer "why this design, why this choice over the alternative" and attach as a Design Rationale
 note on the relevant story. ADRs never define the hierarchy; they enrich it.
 
+**A team's own format wins.** Before writing or reviewing a story, look for `story-format.md` in
+`~/.claude/` and in the folders one level under it (a team layer's folder). When there is one, read it and
+follow it wherever it differs from this skill: what a story's steps are, their tag, the fields a story needs.
+What follows is the default, for when there is none. `story-review/scripts/story_format.py` checks a draft
+against whichever applies.
+
 ---
 
 ## 1. Story Format Standards
 
-### 1.1 User Story Template
+### 1.1 The Story
 
-In **full** mode, every story uses the canonical form (simple mode drops it, see §1.5):
+```markdown
+### Story: Add a user to a group
+Endpoint to give the admin the ability to add a user to a group.
 
+Reference: `POST /api/groups/{id}/members`
+
+**Acceptance criteria**
+- A user who isn't in the group is added, and the answer is 200.
+- When the group is full, nothing is added and the answer is 409.
+- A caller who can't manage the group gets 403.
+
+#### Sub-task: Add the membership endpoint and its rules
 ```
-As a [role/persona],
-I want [capability],
-so that [benefit/business value].
-```
 
-The "so that" is mandatory in full mode — a story without a benefit is a task, not a story. If the benefit
-can't be articulated, question whether the story belongs.
+- **The title carries no tag** and says what the component does.
+- **One line under it**, verb-led, with a real actor. Leave it out when the title, the reference and the
+  criteria already say it.
+- **The benefit is one you can name**, whether or not the line says it. If nobody gains anything, it's a
+  task, not a story: question whether it belongs.
+- **The "As a ..., I want ..., so that ..." sentence is the developer's choice**, in either style. When they
+  choose it, the draft's `Fields:` line says `Sentence: As a`.
+
+The `Fields:` line sits above the draft, for the reviewer, and isn't part of any ticket. The same line under
+one story's heading is for that story alone. Several fields are separated by `|`.
 
 ### 1.2 INVEST Quality Criteria
 
@@ -56,30 +76,33 @@ Every story should satisfy INVEST. Use this as the quality gate before finalizin
 If a story fails a criterion, fix it: split if too big (S), clarify if not estimable (E), add
 acceptance criteria if not testable (T), etc.
 
-### 1.3 Acceptance Criteria — Gherkin
+### 1.3 Acceptance Criteria — Bullets
 
-Acceptance criteria use Given/When/Then (BDD). **Cover the component's real cases** — the happy
+One bullet per case: what happens, and what the caller gets. **Cover the component's real cases** — the happy
 path plus every meaningful branch the code actually handles: success, each error/status code
 (400/403/404/409/204…), edge cases (empty page, out-of-range, deleted/missing), and important
-variations (live vs ended, group vs individual). Write as many scenarios as the behavior needs —
-a simple endpoint may have 2, a stateful one may have 6+. Don't pad with trivial duplicates, but
-never drop a real case to hit a number. These scenarios are the part the team relies on most;
-keep them precise and testable.
+variations (live vs ended, group vs individual). Write as many as the behavior needs — a simple endpoint may
+have 2, a stateful one 6 or more. Don't pad with trivial duplicates, but never drop a real case to hit a
+number. The team relies on these most; keep them precise and testable.
 
+- Keep each bullet to a single behavior, whole on its own: the condition and the outcome in one sentence.
+- Exhaustive low-level permutations belong in the test suite; the criteria name every case a reader needs.
+
+**Gherkin is the developer's choice**, never the default. When they ask for it, write the draft's `Fields:`
+line with `Criteria: Gherkin` and each case as a scenario. It changes the criteria section and nothing else:
 ```gherkin
 Scenario: [short description]
-  Given [initial context / precondition]
+  Given [initial context]
   When [action or event]
   Then [expected outcome]
-  And [additional outcome, if needed]
 ```
 
-Keep each scenario to a single behavior. Exhaustive low-level permutations still belong in the test suite, but the
-story's scenarios should name every real case a reader needs to know.
+Requirements that arrive written in Given/When/Then are not that choice: the developer makes it, not the
+source text.
 
 ### 1.4 Definition of Ready / Done
 
-- **Ready** (before work starts): story follows the template, has scenarios covering its real cases, passes INVEST,
+- **Ready** (before work starts): story follows the template, has criteria covering its real cases, passes INVEST,
   is sized (if estimation is on), and dependencies are noted.
 - **Done** (after work completes): code merged, AC met, tests passing at/above the coverage
   thresholds, reviewed via `/full-review`.
@@ -103,11 +126,12 @@ Epic                          ← large body of work / a feature or capability
 
 **Critical Jira constraint:** Stories and Tasks sit at the SAME level — you cannot nest a Task
 directly under a Story. The valid three-level nesting is **Epic → Story → Sub-task**. When you
-need technical steps under a story, they are **Sub-tasks**, not Tasks.
+need technical steps under a story, they are **Sub-tasks**, not Tasks. (A team whose format says its steps
+are Tasks links them to the story instead; its `story-format.md` says how.)
 
 ### 2.0 Up-Front Questions (ask these first, before generating)
 
-Ask all three at the start, together — they shape the whole output:
+Ask both at the start, together — they shape the whole output:
 
 1. **How many epics?** "How many epics should this be? (1, 2, 3, or more — or I can decide.)"
    - Given a number → produce exactly that many epics and group the stories under them (split by
@@ -123,10 +147,6 @@ Ask all three at the start, together — they shape the whole output:
    - If they say "group," combine closely related components into fewer stories and note how you
      grouped them.
 
-3. **Title tag?** "Want a tag on the titles? Default `[BE]` for backend — or none, or a custom
-   tag." Apply the chosen tag to epic and story titles. (Sub-tasks ALWAYS get `[BE]` regardless —
-   see §2.1.)
-
 **Style mode:** `/stories` runs in **simple** mode by default (the plain, tight style — see §1.5
 and `skills/simplicity/`). Note it to the developer ("Generating in simple style — say 'full' for
 the detailed version"); switch to **full** only if they ask. Don't make it a question — simple is
@@ -139,8 +159,8 @@ These questions run in both directions (requirements → stories and code → st
 | Level | Represents | Code mapping (code → stories) | Example |
 |-------|-----------|-------------------------------|---------|
 | **Epic** | A feature, capability, or bounded context | A feature folder / service / module | "Notification Delivery" |
-| **Story** | One meaningful component the system runs | An endpoint, background job, consumer, cron/console job | "As a participant, I get a push notification when a tournament completes" |
-| **Sub-task** | A technical step to deliver the story | A class/method/integration/SP the story needs | "[BE] Add Firebase batch-chunking to NotificationConsumer" |
+| **Story** | One meaningful component the system runs | An endpoint, background job, consumer, cron/console job | "Tell a participant when their tournament completes" |
+| **Sub-task** | A technical step to deliver the story | A class/method/integration/SP the story needs | "Add Firebase batch-chunking to NotificationConsumer" |
 
 **Epic — give it a real description, not just a title.** The epic describes everything underneath
 it: a short, plain summary of what all its stories add up to (the whole capability), in human
@@ -160,32 +180,31 @@ why it matters. A nightly leaderboard-recalc job is "the standings stay up to da
 a list of DTOs. **Never drop to artifact-level value statements** like "this DTO helps the user
 because…" — that's wrong. Stay at the component level.
 
-Each story has: in full mode a plain `As a / I want / so that` sentence, in simple mode one verb-led
-line (§1.5), either way with a real actor (a role or named service, never a UI); a short behavior
-description (NO controller/method/SP/DTO names in it); and its acceptance-criteria scenarios (§1.3).
+Each story has: one verb-led line with a real actor (a role or named service, never a UI), or in full style
+a short behavior description (NO controller/method/SP/DTO names in either); and its acceptance
+criteria (§1.3).
 
 **Translate jargon, keep the reference.** When the code uses an internal or cryptic name — a route
 word like `funnel`, a terse method or job name — write the story text in plain words that say what
 it actually does, but **keep the real endpoint/component identifier** as a reference (in the
 endpoint line and the sub-tasks). Translate the prose; never delete the real name.
-- ❌ "As a tournament admin, I want the funnel…"
-- ✅ "As a tournament admin, I want to see how participation broke down — joined, withdrew, invited,
-  viewers — so I can see where people dropped off." *(endpoint `GET /…/funnel` still referenced)*
+- ❌ "Returns the funnel."
+- ✅ "Shows the tournament admin how participation broke down — joined, withdrew, invited, viewers — and
+  so where people dropped off." *(endpoint `GET /…/funnel` still referenced)*
 
-**Sub-task — `[BE]`, header + body, shaped to the real work.** Every sub-task:
-- **Starts with `[BE]`** — always (backend sub-task), regardless of the story title tag.
-- **Full mode: a header + body block, not a bare bullet.** A title line, then a short written
-  description of the work — even two lines, but a real paragraph with a heading. **Simple mode: one
-  plain line**, still starting with `[BE]` (§1.5).
+**Sub-task — a title, shaped to the real work.** Every sub-task:
+- **Is a heading under its story**, `#### Sub-task: …`, with no tag.
+- **Simple style: the title, and one plain line when the title isn't enough** (§1.5). **Full style: the
+  title, then a short written description of the work** — even two lines, but a real paragraph.
 - **Carries the technical detail** the story doesn't — the controller/service/repo/SP/DTO work,
   which layer, what to add or change.
 - **Is shaped to the actual work, NOT a fixed template.** Group thin layers together (service +
   repo as one), split out anything substantial (a non-trivial SP, a tricky integration). Don't
   make every DTO its own sub-task. Let the work decide the breakdown and the count.
 
-Example sub-task (header + body, one valid shaping — not a template):
+Example sub-task in full style (one valid shaping — not a template):
 
-> **[BE] Add the membership endpoint and service**
+> **Add the membership endpoint and service**
 > Add `POST /api/groups/{id}/members`. It takes the user id, calls `AddUserToGroupAsync`, and
 > returns the result — mapping group full → 409, no permission → 403, group/user missing → 404.
 > The service checks the group exists, isn't full, and the user isn't already in it before the
@@ -210,8 +229,8 @@ detail and produce the hierarchy.
 ### 3.1 Elicitation
 
 Before generating, ask only what's needed to write good stories (one round, focused):
-- **Personas/roles**: who uses this? (drives the "As a ___")
-- **Goal/benefit**: what value, for whom? (drives the "so that ___")
+- **Personas/roles**: who uses this? (the actor)
+- **Goal/benefit**: what value, for whom?
 - **Scope boundaries**: what's explicitly in and out?
 - **Constraints**: compliance, performance, existing systems to integrate with
 
@@ -222,7 +241,7 @@ inline rather than asking.
 
 1. Identify the epic(s) — the capability/feature being requested
 2. Decompose into stories — each a user-facing slice of value, INVEST-compliant
-3. For each story, write Gherkin acceptance criteria covering its real cases (see §1.3)
+3. For each story, write acceptance criteria covering its real cases, one bullet each (see §1.3)
 4. Break each story into sub-tasks — the technical steps (kept implementation-light; the build
    pipeline fleshes these out)
 5. Note dependencies and (if estimation on) story points

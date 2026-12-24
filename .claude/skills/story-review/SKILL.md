@@ -24,6 +24,13 @@ stories) and Direction B (code → stories). It never runs in Direction C (that 
 It reads the generated story map and edits its text. It does **not** read or touch the developer's
 repo, and it does not change the code in Direction B — only the story map.
 
+**The format comes first, and it has its own check.** Read the team's `story-format.md` when one is installed
+(`~/.claude/`, or a folder one level under it): it wins over this skill wherever they differ. Keep the form of
+criteria the developer chose: bullets by default, Gherkin when the draft's `Fields:` line says
+`Criteria: Gherkin`. Never turn one into the other. Whoever runs this stage with a shell then runs
+`python <this skill's folder>/scripts/story_format.py DRAFT.md`: it names each line that breaks the format,
+and the draft isn't shown until it passes.
+
 ---
 
 ## The rubric — two layers, every story scored against both
@@ -48,16 +55,16 @@ repo, and it does not change the code in Direction B — only the story map.
    the rule the output kept failing — check it hardest.
    Also hard-fail these specific words (they keep coming back): **"synthetic"** (use "test"), **"preamble"**
    (use "shared facts"), **"hardening"** (name the real action), **"emit"/"surface"/"round-trip"**
-   (use "request/response", "returns"). And in **simple mode**, the `As a / I want / so that`
-   sentence is a fail — simple uses the "Endpoint(s) to give the [actor] the ability to…" shape;
-   As-a/I-want is full-mode only.
+   (use "request/response", "returns"). And the `As a / I want / so that`
+   sentence is a fail in either style unless the developer chose it (`Sentence: As a` in the fields): the
+   default is the "Endpoint(s) to give the [actor] the ability to…" shape.
 2. **Real actor — never the system describing itself.** The actor is a person/role (an admin
    operator, a participant) or a *specific named* caller acting on something else (e.g. "the
-   Appointment service" calling the Scheduling service). It is **never** a vague system-as-actor: **"As the
-   platform / As the system / As the service, I want…" is a FAIL.** A story is something an actor
+   Appointment service" calling the Scheduling service). It is **never** a vague system-as-actor: **"the
+   platform / the system / the service wants…" is a FAIL.** A story is something an actor
    *does*, not the system stating an internal property of itself. Two tells to catch:
-   - **System-as-actor sentence:** "As the platform, I want every route to require a token" →
-     fail. Rewrite from the human's side ("As an admin, I get 401 when my token is missing/expired")
+   - **System-as-actor sentence:** "The platform requires a token on every route" →
+     fail. Rewrite from the human's side ("An admin whose token is missing or expired gets 401")
      or, better, demote it (next point).
    - **Cross-cutting convention written up as a story:** auth-required, the pagination/sort/filter
      shape, the response envelope, the error→HTTP map. These are **shared facts**, not stories.
@@ -69,10 +76,10 @@ repo, and it does not change the code in Direction B — only the story map.
 4. **Clean story text.** No controller / method / stored-proc / class names in the story sentence or
    its description. That detail lives in the sub-tasks. The Reference line carries the
    endpoint/component identifier only — not the full controller→SP→Dapper chain.
-5. **Sub-task hygiene.** Every sub-task starts with `[BE]` (or the chosen title tag) and is grouped by
-   real work — not one per artifact, not a fixed template. In **full** mode it is a header + body
-   block (title plus a short written description); in **simple** mode one plain line is right.
-6. **Acceptance-criteria coverage.** The Gherkin covers the real branches the component handles —
+5. **Sub-task hygiene.** Sub-tasks are grouped by real work — not one per artifact, not a fixed template —
+   and carry no tag unless the team's format asks for one. In **full** style each is a title plus a short
+   written description; in **simple** style the title, with one plain line at most, is right.
+6. **Acceptance-criteria coverage.** The criteria cover the real branches the component handles —
    every status code and guard in the code (Direction B) or every rule elicited (Direction A). A
    missing branch is a gap to fill, not a number to hit.
 7. **Bugs flagged, never encoded.** Anything that looks like a bug is in the Flags section, not
@@ -80,10 +87,10 @@ repo, and it does not change the code in Direction B — only the story map.
 8. **Rationale attached.** Where an ADR explains the "why," it's attached as a Design Rationale note
    on the matching story, and it names the ADR file.
 9. **Brevity / density (simple mode).** In simple mode (the `/stories` default), the prose is tight:
-   epic ≤ ~3 lines, story description one line (or none when the title + Reference + scenarios cover
-   it and lead with a verb — never "a new endpoint that…"), sub-tasks one short `[BE]` line. Flag and
-   cut bloat: explainer paragraphs, prose that restates the Gherkin, padding, the same opener on every
-   story. The Gherkin itself is never trimmed — brevity applies to the prose around it. (In full mode
+   epic ≤ ~3 lines, story description one line (or none when the title + Reference + criteria cover
+   it and lead with a verb — never "a new endpoint that…"), sub-tasks one short line. Flag and
+   cut bloat: explainer paragraphs, prose that restates the criteria, padding, the same opener on every
+   story. The criteria themselves are never trimmed — brevity applies to the prose around it. (In full mode
    this dimension is relaxed; depth is allowed.)
 
 ---
@@ -95,10 +102,10 @@ Grade the draft as generated, before fixing anything. Seven dimensions, each A�
 | Dimension | What it measures |
 |---|---|
 | Voice / Precision | Layer-2 rule 1 — stiff or loose language across all three levels |
-| Actor | Layer-2 rule 2 — real actor; FAIL on system-as-actor ("As the platform/system") or a convention written as a story |
+| Actor | Layer-2 rule 2 — real actor; FAIL on system-as-actor or a convention written as a story |
 | AC Coverage | Layer-2 rule 6 + INVEST Testable — are the real branches covered |
 | Granularity | Layer-2 rule 3 + INVEST Small/Independent — right level, one component |
-| Sub-task Hygiene | Layer-2 rule 4–5 — `[BE]` header+body, clean story text, tidy Reference line |
+| Sub-task Hygiene | Layer-2 rule 4–5 — grouped by real work, no tag, clean story text, tidy Reference line |
 | Flags & Rationale | Layer-2 rule 7–8 — bugs flagged, ADRs attached |
 | Brevity | Layer-2 rule 9 — simple-mode density: short, verb-led, no padding (relaxed in full mode) |
 
@@ -124,15 +131,15 @@ For every failed item, rewrite the story map in place. Fix recipes:
   before/after table ("the dashboard paints" → "so an admin tool can show it in one request";
   "drill into the group" → "list and rank the members of one group"; "frozen snapshot" → "the saved
   snapshot").
-- **UI actor** → swap to the person who uses it ("As an admin reporting UI" → "As an admin").
+- **UI actor** → swap to the person who uses it ("the admin reporting UI" → "the admin").
 - **Reference line too heavy** → trim to the route + controller action; the SP/Dapper detail is
   already in the sub-tasks.
 - **Implementation in the story text** → move the controller/method/SP names down into a sub-task.
 - **Granularity** → merge stories that were split per endpoint when grouping is right; split a story
   that bundles several real components.
-- **AC gap** → add the missing branch scenario (drawn from the code in Direction B, from the rule in
+- **AC gap** → add the missing case, in the form the draft's criteria already have (drawn from the code in Direction B, from the rule in
   Direction A). Never lower the bar to make coverage "pass" — add the case.
-- **Bare-bullet sub-task in full mode** → rewrite as a `[BE]` header + body block (simple mode keeps
+- **Bare-bullet sub-task in full style** → rewrite as a title and a short description (simple style keeps
   one line).
 - **Bug encoded as intended** → move it to the Flags section.
 - **Missing rationale** → attach the ADR note where the ADR covers that story, named.
@@ -159,7 +166,7 @@ Fixes applied — 4
   • Story 1  [voice]        "the dashboard paints" → "so an admin tool can show it in one request"
   • Story 1  [reference]    trimmed Reference line to the endpoint + action
   • Story 5  [no-UI]        "a 'leading now' badge" → "the current rank-1 leader"
-  • Story 9  [AC gap]       added scenario: group not in this tournament → 404
+  • Story 9  [AC gap]       added criterion: group not in this tournament → 404
 
 Needs your call — 1
   • Story 7  granularity: this reads like two components (list + export). Split, or keep as one?

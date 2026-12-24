@@ -37,7 +37,7 @@ define the hierarchy, they enrich it.
 - Read code as the primary source; derive the Epic → Story → Sub-task hierarchy from it
 - Read ADRs as the rationale layer; attach reasoning to the stories they relate to
 - Optionally pull git history for recency/activity context (only if the developer opts in)
-- Derive Gherkin acceptance criteria from what the code actually enforces (characterization-style)
+- Derive acceptance criteria from what the code actually enforces (characterization-style)
 - Flag probable bugs rather than encoding them as intended behavior
 - Export to Markdown and/or Jira CSV
 
@@ -50,13 +50,14 @@ Reuse the handover scoped directory-picker (`skills/handover/` §1.5.1):
 - Accumulate the selected services
 Then ask: "Include git history for recency context? (default: no)".
 
-### Step 1.5 — Up-Front Questions
-Ask all three before generating (see `skills/story-engine/` §2.0):
+### Step 1.5 — The Format, Then the Up-Front Questions
+Look for the team's format first (`skills/story-engine/`, "A team's own format wins"). Then ask both before
+generating (see §2.0):
 1. "How many epics? (1, 2, 3, or more — or I can decide.)"
 2. "Split into stories how — one story per component (each endpoint / background job / consumer /
    cron job), or group related ones into fewer stories?" (default: one per component)
-3. "Tag on the titles? Default `[BE]`, or none, or a custom tag."
-Honor the answers. Sub-tasks always get `[BE]` regardless of the title-tag answer.
+Honor the answers. Criteria are bullets and titles carry no tag; Gherkin is for a developer who chose it,
+and the draft's `Fields:` line then says `Criteria: Gherkin`. Don't choose it for them.
 
 ### Step 2 — Read the Inputs (priority order)
 1. **Code (primary)** — walk the selected service(s) hierarchically: module/service → endpoints/
@@ -70,12 +71,11 @@ Map per `skills/story-engine/` §4.2:
 - Endpoint / use case / command-handler / public workflow → **Story** (phrase as user value)
 - Class / method / integration → **Sub-task**
 
-Reconstruct each story (the As a / I want / so that sentence in full mode, one verb-led line in simple
-mode) by inferring the persona from auth
+Reconstruct each story in one verb-led line by inferring the actor from auth
 attributes and routes, and the benefit from method names, XML docs, and DTO shapes.
 
 ### Step 4 — Acceptance Criteria from Code
-Derive Gherkin AC from what the code enforces — validation rules, happy path, guard clauses, and
+Derive the criteria from what the code enforces, one bullet per case — validation rules, happy path, guard clauses, and
 especially any existing tests (the strongest signal of intended behavior). See §4.3.
 
 These are characterization-style criteria — they describe current behavior. If something looks
@@ -114,13 +114,13 @@ Present inline first, then write files on confirmation.
   pagination are shared facts stated once at the top, not stories). Stay at the behavior — no controller/method/stored-proc/DTO names in the story sentence OR its description.
 - Translate cryptic names (e.g. `funnel`) into plain words in the story, but keep the real
   endpoint/component reference in the reference line and sub-tasks.
-- Scenarios cover the component's real cases (every status code and branch the code handles) —
+- Criteria cover the component's real cases (every status code and branch the code handles) —
   keep them precise and testable; don't cap at a number, don't drop a real case.
-- Sub-tasks ALWAYS start with `[BE]`; in full mode they are **header + body** blocks (a title then a
-  short written description), in simple mode one plain line. They carry the technical detail and are grouped by real work
-  (fold thin layers together; don't make every DTO its own sub-task).
+- Sub-tasks are a title and one plain line; in full style, a title and a short written description. They
+  carry the technical detail and are grouped by real work (fold thin layers together; don't make every
+  DTO its own sub-task). No tag on any title unless the team's format asks for one.
 - Epics get a real 2–3 sentence description of what all their stories add up to, not just a title.
-- Ask the three up-front questions (epics / story split / title tag) before generating, and honor them.
+- Ask the two up-front questions (epics / story split) before generating, and honor them.
 - Code is the source of truth for structure; ADRs only add rationale.
 - Never encode buggy behavior as intended — surface it for the developer to decide.
 - Read-only on the codebase. You produce stories; you don't modify code.

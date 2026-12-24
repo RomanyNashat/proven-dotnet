@@ -101,7 +101,7 @@ skill-evals	measure whether the skill's description triggers on the right reques
 sqlserver-patterns	deadlocks on SQL Server, read committed snapshot and UPDLOCK upsert
 sqlserver-patterns	read this execution plan and tune the SQL Server query
 story-engine	export the stories to a Jira CSV with sub-tasks
-story-engine	turn these requirements into epics and user stories with Gherkin
+story-engine	turn these requirements into epics and user stories with acceptance criteria
 story-review	check the stories before they reach the developer
 story-review	score the generated story map against INVEST and fix what fails
 test-coverage	raise coverage on the least covered classes with characterization tests

@@ -26,7 +26,7 @@ Walk the code from coarse to fine and map each level:
 |--------------|---------|-----|
 | Feature folder / bounded context / service | **Epic** | One epic per cohesive capability |
 | A meaningful component: endpoint, background job, consumer, cron/console job, scheduled task | **Story** | Phrase as what the component does for the user/business |
-| Class / method / repo / SP / integration that implements the story | **Sub-task** | The technical pieces the story is built from (`[BE]`, header + body) |
+| Class / method / repo / SP / integration that implements the story | **Sub-task** | The technical pieces the story is built from |
 
 Extraction method (proven approach — analyze hierarchically, not line-by-line):
 1. **Module/service level** → identify epics (what capabilities does this service provide?)
@@ -62,9 +62,10 @@ endpoint.
 
 ### 4.3 Acceptance Criteria from Code
 
-Derive Gherkin AC from what the code actually enforces:
-- Validation rules → Given invalid input, Then rejected with [error]
-- Happy path → Given valid request, When called, Then [observed response]
+Derive the criteria from what the code actually enforces, one bullet per case (scenarios only when the
+developer chose Gherkin, §1.3):
+- Validation rules → "An invalid page size is refused with 400."
+- Happy path → "A valid request returns [observed response]."
 - Branch/guard clauses → the edge cases the code already handles
 - Existing tests (if any) → the strongest source of real, intended behavior
 
@@ -78,7 +79,7 @@ For each ADR found, attach its reasoning to the story/epic it relates to (match 
 subject):
 
 ```
-Story: As a participant, I get a push notification when a tournament I'm in completes ...
+Story: Tell a participant when a tournament they're in completes
 
   📐 Design Rationale (from ADR kafka-migration.md):
   Chose Kafka over RabbitMQ — existing Kafka infra, natural retry via consumer offsets,
