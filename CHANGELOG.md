@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.143 — a script checks a story draft's format, and a team can bring its own
+- `story_format.py` (in `story-review`) refuses a draft at the line that's wrong: a `[BE]` tag, any tag on a
+  story's title, a story with no criteria, Gherkin or an "As a" sentence nobody chose. Gherkin stays a
+  choice, written in the draft's `Fields:` line (`Criteria: Gherkin`).
+- A team's format is a `story-format.md` beside the skills or in a layer's folder, found the way
+  `high-risk-paths.txt` is: whether steps are Tasks or Sub-tasks, their tag, the fields a story needs, and
+  the choices on offer. A rule the script doesn't know is an error, not a pass.
+- `/stories` doesn't run it yet: its files still teach the old format, and they change next, together.
+
 ## 0.3.142 — the story files agree with each other
 - `business-analyst` said "1–3 acceptance criteria per story" in one step and "not capped at a number" in
   three other places. The cap is gone: a story has as many criteria as it has real cases.
