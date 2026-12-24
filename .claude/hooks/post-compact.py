@@ -57,7 +57,7 @@ def main():
     try:
         data = {}
         try:
-            raw = sys.stdin.read()
+            raw = sys.stdin.buffer.read()
             data = json.loads(raw) if raw.strip() else {}
         except Exception:
             pass

@@ -46,7 +46,7 @@ def main():
         return
 
     try:
-        payload = json.loads(sys.stdin.read() or '{}')
+        payload = json.loads(sys.stdin.buffer.read() or b'{}')
     except Exception:
         payload = {}
     try:

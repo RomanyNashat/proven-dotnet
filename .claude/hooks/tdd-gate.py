@@ -494,7 +494,7 @@ def checkpoint_first(event: dict) -> int:
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
-        event = json.load(sys.stdin)
+        event = json.load(sys.stdin.buffer)
         if not isinstance(event, dict):
             raise ValueError
     except ValueError:
@@ -524,4 +524,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A refusal names the path, and Claude Code reads UTF-8: a Windows code page would garble an Arabic one.
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main())

@@ -167,7 +167,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'prompt'
 
     try:
-        raw_in = sys.stdin.read()
+        raw_in = sys.stdin.buffer.read()
     except Exception:
         return
     try:

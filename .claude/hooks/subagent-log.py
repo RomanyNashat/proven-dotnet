@@ -70,7 +70,7 @@ def append(line):
 
 def main():
     try:
-        append(record(json.load(sys.stdin)))
+        append(record(json.load(sys.stdin.buffer)))
     except Exception:   # noqa: BLE001 - never disturb the session
         pass
 
