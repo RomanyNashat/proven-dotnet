@@ -11,6 +11,9 @@ CLAUDE = ROOT / ".claude"
 REVIEW = CLAUDE / "skills/story-review/SKILL.md"
 REVIEWER = CLAUDE / "agents/story-reviewer.md"
 EVALS = CLAUDE / "skills/story-engine/evals/evals.md"
+HANDOFF = CLAUDE / "skills/story-engine/references/handoff-and-export.md"
+COMMAND = CLAUDE / "commands/stories.md"
+WRITERS = [CLAUDE / "agents" / f"{name}.md" for name in ("business-analyst", "code-analyst")]
 ROUTING = ROOT / "tests/routing/requests.tsv"
 
 spec = importlib.util.spec_from_file_location("story_format", CLAUDE / "skills/story-review/scripts/story_format.py")
@@ -20,6 +23,10 @@ spec.loader.exec_module(story_format)
 CHOSEN = re.compile(r"\b(?:choice|choose|chose|chosen)", re.IGNORECASE)
 OLD_FORMS = {"Gherkin": re.compile(r"Gherkin|Given/When/Then|^\s*(?:Scenario:|Given |When .*\n(?:.*\n)*?\s*Then )", re.MULTILINE),
              "an As a sentence": re.compile(r"\bAs an?\b[^.]*?\bI want\b")}
+
+NO_TICKETS = re.compile(r"never push to|not in this version|not implemented|export(?:s)? (?:files )?only|future path", re.IGNORECASE)
+STEPS = ("Look for a ticket that's already there", "Look at the developer's newest tickets", "Write the draft in a file",
+         "Create only after a yes")
 
 CRITERIA = r"(?:\w+\s+)?(?:acceptance[ -]criteria|criteria|criterion|scenarios?|ACs?)\b"
 CAP = re.compile(
@@ -31,9 +38,8 @@ NUMBERS = {"five": 5, "six": 6, "seven": 7, "eight": 8}
 
 def story_files():
     """What teaches, writes or reviews a story."""
-    files = [CLAUDE / "commands/stories.md", CLAUDE / "skills/simplicity/SKILL.md", REVIEW, REVIEWER]
-    files += [CLAUDE / "agents" / f"{name}.md" for name in ("business-analyst", "code-analyst")]
-    return files + sorted((CLAUDE / "skills/story-engine").rglob("*.md"))
+    files = [COMMAND, CLAUDE / "skills/simplicity/SKILL.md", REVIEW, REVIEWER]
+    return files + WRITERS + sorted((CLAUDE / "skills/story-engine").rglob("*.md"))
 
 
 def story_readers():
@@ -110,6 +116,73 @@ class Format(unittest.TestCase):
         cases = re.split(r"^### Case ", taught(EVALS), flags=re.MULTILINE)[1:]
         self.assertTrue([c for c in cases if "Criteria: Gherkin" in c.split("**Must:**")[1]], "a case where it was chosen")
         self.assertTrue([c for c in cases if "Given" in c.split("**Must not:**")[1]], "a case where it wasn't")
+
+
+    def test_a_teams_tasks_are_the_exception_wherever_sub_tasks_are_the_rule(self):
+        found = [f"{f.name}:{line}" for f in story_files() for line, block in blocks(taught(f))
+                 if re.search(r"not\s+Tasks\b", block) and "format" not in block]
+        self.assertEqual([], found, "a team's format can say its steps are Tasks")
+
+    def test_a_shown_sub_task_is_a_heading(self):
+        found = [f"{f.name}:{line}" for f in story_files() for line, block in blocks(taught(f)) if block.startswith("> **Add")]
+        self.assertEqual([], found, "a sub-task is '#### Sub-task: ...'")
+
+    def test_the_review_asks_for_a_benefit_and_not_for_the_words_so_that(self):
+        self.assertNotIn('"so that"', read(REVIEW))
+
+
+class Tickets(unittest.TestCase):
+    """The steps before a story is written and before a ticket is created."""
+
+    def section(self):
+        found = re.search(r"^### 7\.3 .*?(?=^##+ |\Z)", read(HANDOFF), re.DOTALL | re.MULTILINE)
+        return re.sub(r"\s+", " ", found.group(0))
+
+    def step(self, n):
+        """The text of one step, up to the next one."""
+        section = self.section()
+        self.assertIn(f"**{STEPS[n]}.**", section)
+        text = section.split(f"**{STEPS[n]}.**")[1]
+        return text.split(f"**{STEPS[n + 1]}.**")[0] if n + 1 < len(STEPS) else text
+
+    def test_no_file_says_tickets_are_never_created_while_another_offers_it(self):
+        found = [f"{f.name}:{taught(f).count(chr(10), 0, m.start()) + 1} {m.group(0)}" for f in story_files() for m in NO_TICKETS.finditer(taught(f))]
+        self.assertEqual([], found, "handoff-and-export.md §7.3 says how a ticket is created")
+
+    def test_the_four_steps_are_in_order_and_in_one_place(self):
+        section = self.section()
+        places = [section.find(f"**{step}.**") for step in STEPS]
+        self.assertNotIn(-1, places)
+        self.assertEqual(sorted(places), places)
+        copies = [f.name for f in story_files() if f != HANDOFF for step in STEPS if step in re.sub(r"\s+", " ", read(f))]
+        self.assertEqual([], copies, "the other files point to §7.3")
+
+    def test_the_command_and_the_writers_point_to_the_steps(self):
+        for f in (COMMAND, *WRITERS):
+            self.assertIn("§7.3", read(f), f.name)
+
+    def test_both_directions_search_before_writing_and_ask_before_creating(self):
+        for direction in re.findall(r"^### Direction [AB] .*?(?=^### )", read(COMMAND), re.DOTALL | re.MULTILINE):
+            lines = direction.splitlines()
+            steps = [n for n, line in enumerate(lines) if "§7.3" in line]
+            review = next(n for n, line in enumerate(lines) if "Review (story-reviewer)" in line)
+            written = next(n for n, line in enumerate(lines) if "Generate:" in line or "Read: code" in line)
+            self.assertEqual(2, len(steps), lines[0])
+            self.assertLess(steps[0], written, lines[0])
+            self.assertGreater(steps[-1], review, lines[0])
+
+    def test_the_draft_offers_gherkin_in_one_line(self):
+        draft = self.step(2)
+        self.assertRegex(draft, r"one line.*Gherkin")
+        self.assertRegex(draft, r"story-reviewer.*story_format\.py")
+
+    def test_a_create_that_timed_out_is_searched_for_before_it_is_tried_again(self):
+        self.assertRegex(self.step(3), r"timed out.*[Ss]earch.*before")
+
+    def test_the_session_talks_to_the_tracker_because_the_writers_cant(self):
+        for f in WRITERS:
+            self.assertNotRegex(re.search(r"^tools: (.*)$", read(f), re.MULTILINE).group(1), r"(?i)jira|atlassian", f.name)
+        self.assertRegex(self.section(), r"main session")
 
 
 class ReviewDimensions(unittest.TestCase):
