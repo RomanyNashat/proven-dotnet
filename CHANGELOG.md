@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.141 — the trace test reads only its own spans
+- The Aspire sample's trace test failed once in a nightly run (2026-12-20) with a gRPC test's spans in its
+  list and not its own. Activity sources belong to the process, so it also recorded the tests running beside
+  it, and its wait ended at the first span of any kind. Its requests now carry their own trace id, and it
+  waits for and reads that trace only. No retry and no longer wait; a story test holds a neighbour's span
+  in the list first and failed every time before the fix.
+
 ## 0.3.140 — start-up code scored with every test, without a merge by hand
 - In the laptop trial qa-scan showed the endpoint file at 58%: in tests that share one host, Stryker's
   per-test coverage gives the route mapping to the one test that started the host. The session ran that
