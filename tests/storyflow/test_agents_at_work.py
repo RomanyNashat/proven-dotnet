@@ -167,6 +167,18 @@ class AtWork(Repo):
         self.agent_stops(SAID)
         self.goes_through()
 
+    def test_the_mark_of_another_agent_isnt_taken_over(self):
+        self.ledger("agent", "DEMO-1", "start", "qa-engineer", "--task", "T1")
+        self.agent_starts()
+        self.agent_stops(SAID)
+        self.refused("qa-engineer on DEMO-1 T1")
+
+    def test_a_stop_whose_transcript_says_nothing_is_the_end(self):
+        for id, transcript in (("a1", str(self.home / "missing.jsonl")), ("a2", str(self.write("a2", {"type": "attachment"}))), ("a3", None)):
+            self.agent_starts(id=id)
+            self.fire("SubagentStop", agent_id=id, agent_type="tdd-guide", stop_hook_active=False, agent_transcript_path=transcript)
+            self.goes_through()
+
     def test_the_command_in_the_refusal_clears_the_mark(self):
         self.agent_starts()
         self.refused("agent DEMO-1 done tdd-guide")

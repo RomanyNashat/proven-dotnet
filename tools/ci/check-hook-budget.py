@@ -6,7 +6,7 @@ to start.
                                          [--budget tests/hooks/budget.json] [--timing] [--max-extra-ms 300]
 
 - **Every turn:** each hook command on an event that fires every turn or every tool call (UserPromptSubmit,
-  PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStop) must be listed in the budget file. A new
+  PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStart, SubagentStop) must be listed in the budget file. A new
   one is a decision, not a side effect: on the work laptop each process start costs 0.8-3.5 s to the
   endpoint scanner, so the first answer is to fold the work into a hook that already runs (`stop.py`).
 - **Blocking:** a hook whose script can exit 2 must not be registered `async`: Claude Code doesn't wait for
@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PER_TURN = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop")
+PER_TURN = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStart", "SubagentStop")
 CAN_BLOCK = re.compile(r"sys\.exit\(\s*2\s*\)|\breturn\s+2\b|\bexit\s+2\b")
 SCRIPT = re.compile(r"\{HOOKS\}/(\S+\.py)")
 

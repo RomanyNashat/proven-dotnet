@@ -14,6 +14,9 @@
   "PreToolUse": [
     "{PYTHON} {HOOKS}/worktree-guard.py"
   ],
+  "SubagentStart": [
+    "{PYTHON} {HOOKS}/agents-at-work.py"
+  ],
   "SubagentStop": [
     "{PYTHON} {HOOKS}/subagent-log.py"
   ],

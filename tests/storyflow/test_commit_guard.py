@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[2] / ".claude/skills/story-flow/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import commit_guard  # noqa: E402
 
 
 def git(repo, *args, ok=True):
@@ -85,6 +87,13 @@ class CommitGuard(unittest.TestCase):
         os.utime(mark, (old, old))
         self.assertEqual(0, self.commit().returncode)
 
+    def test_a_mark_counts_for_three_hours_and_no_more(self):
+        self.ledger("start", "DEMO-1", "--title", "Move an appointment")
+        self.ledger("agent", "DEMO-1", "start", "tdd-guide")
+        made = (self.repo / ".claude" / "story" / "DEMO-1" / "running" / "tdd-guide").stat().st_mtime
+        self.assertEqual(1, len(commit_guard.at_work(self.repo, made + 3 * 3600 - 0.5)))
+        self.assertEqual([], commit_guard.at_work(self.repo, made + 3 * 3600))
+
     def test_start_says_it_wrote_the_hook(self):
         done = self.ledger("start", "DEMO-1", "--title", "Move an appointment")
         self.assertIn("pre-commit", done.stdout)
@@ -107,7 +116,8 @@ class CommitGuard(unittest.TestCase):
     def test_a_second_story_rewrites_its_own_hook_once(self):
         self.ledger("start", "DEMO-1", "--title", "Move an appointment")
         hook = (self.repo / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
-        self.ledger("start", "DEMO-2", "--title", "Cancel window")
+        done = self.ledger("start", "DEMO-2", "--title", "Cancel window")
+        self.assertIn("hook in place", done.stdout)
         self.assertEqual(hook, (self.repo / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8"))
 
     def test_done_for_an_agent_never_started_is_harmless(self):
