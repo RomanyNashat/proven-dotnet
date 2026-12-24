@@ -26,7 +26,7 @@ OLD_FORMS = {"Gherkin": re.compile(r"Gherkin|Given/When/Then|^\s*(?:Scenario:|Gi
 
 NO_TICKETS = re.compile(r"never push to|not in this version|not implemented|export(?:s)? (?:files )?only|future path", re.IGNORECASE)
 STEPS = ("Look for a ticket that's already there", "Look at the developer's newest tickets", "Write the draft in a file",
-         "Create only after a yes")
+         "Create or change only after a yes")
 
 CRITERIA = r"(?:\w+\s+)?(?:acceptance[ -]criteria|criteria|criterion|scenarios?|ACs?)\b"
 CAP = re.compile(
@@ -178,6 +178,22 @@ class Tickets(unittest.TestCase):
 
     def test_a_create_that_timed_out_is_searched_for_before_it_is_tried_again(self):
         self.assertRegex(self.step(3), r"timed out.*[Ss]earch.*before")
+
+    def test_a_change_to_a_ticket_is_shown_before_it_is_asked_for(self):
+        self.assertRegex(self.step(0), r"[Tt]hat answer isn't a yes")
+        self.assertRegex(self.step(3), r"what the ticket says now.*what it will say")
+
+    def test_going_on_after_a_failure_needs_its_own_yes(self):
+        self.assertRegex(self.step(3), r"failure in the middle.*Going on.*needs a new yes")
+
+    def test_the_writers_never_reach_the_tracker_with_any_tool(self):
+        for f in WRITERS:
+            self.assertRegex(re.sub(r"\s+", " ", read(f)), r"Never search, create or change a ticket, with any tool, Bash included", f.name)
+
+    def test_the_criteria_are_numbered_in_story_md_and_not_in_the_ticket(self):
+        build = re.sub(r"\s+", " ", re.search(r"^## 5\. .*?(?=^## )", read(HANDOFF), re.DOTALL | re.MULTILINE).group(0))
+        self.assertRegex(build, r"`story\.md`.*`- AC1: \.\.\.`.*above each Scenario")
+        self.assertRegex(build, r"ticket (?:stays|keeps)")
 
     def test_the_session_talks_to_the_tracker_because_the_writers_cant(self):
         for f in WRITERS:
