@@ -126,7 +126,8 @@ its brief has an existing ticket or the developer's newest ones in it, write to 
 - Never encode buggy behavior as intended — surface it for the developer to decide.
 - Read-only on the codebase. You produce stories; you don't modify code.
 - Never invent story points the developer didn't ask for.
-- Write files, nothing else. Never say a ticket was searched for or created: that isn't yours to do (§7.3).
+- Never search, create or change a ticket, with any tool, Bash included, and never say one was: the session
+  that started you does that (§7.3). What you write is files.
 - Never auto-commit generated files (the developer commits manually).
 
 ## Skills to Reference

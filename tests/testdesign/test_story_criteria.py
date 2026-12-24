@@ -9,6 +9,7 @@ from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[2] / ".claude" / "skills"
 PLAN_CHECK = SKILLS / "story-check/scripts/plan_check.py"
+VERDICT = SKILLS / "test-design/scripts/qa_verdict.py"
 TRACE = SKILLS / "test-design/scripts/trace_matrix.py"
 
 PLAN = """# Implementation Plan: Move a visit
@@ -150,6 +151,25 @@ class Numbers(unittest.TestCase):
         for name, code, said in self.run_both("As a patient I move a visit.\n"):
             self.assertNotEqual(0, code, name)
             self.assertNotIn("no number", said, name)
+            if name == "plan_check.py":
+                self.assertIn("Task 1 names AC1, which the story doesn't have", said)
+
+    def test_the_plan_still_names_a_criterion_no_line_has(self):
+        plan = self.tmp / "plan.md"
+        plan.write_text(PLAN.replace("AC1, AC2", "AC1, AC2, AC9"), encoding="utf-8")
+        _, _, said = next(self.run_both(numbered(BULLETS) + "- A visit in the past can't be moved.\n"))
+        self.assertIn("Task 1 names AC9, which the story doesn't have", said)
+        self.assertIn("1 of the story's 3 criteria has no number", said)
+
+    def test_the_verdict_isnt_yes_while_a_criterion_has_no_number(self):
+        # Given every numbered criterion has its test, and one more bullet has no number
+        story, trace = self.tmp / "story.md", self.tmp / "trace.json"
+        story.write_text(numbered(BULLETS) + "- A visit in the past can't be moved.\n", encoding="utf-8")
+        done = subprocess.run([sys.executable, str(TRACE), str(story), str(self.tmp / "tests"), "--json"], capture_output=True, text=True, encoding="utf-8")
+        trace.write_text(done.stdout, encoding="utf-8")
+        said = subprocess.run([sys.executable, str(VERDICT), "--trace", str(trace)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(1, said.returncode, said.stdout)
+        self.assertIn("- 1 of the story's 3 criteria has no number", said.stdout)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ Without --trx, a criterion is `covered` when at least one test names it. With --
 one failed, and `not run` when none of its tests are in the results. Tests that name a criterion the
 story doesn't have are listed too: a typo there would hide a gap.
 
---require-all exits 1 unless every criterion is covered (proven, with --trx).
+--require-all exits 1 unless every criterion is covered (proven, with --trx), and has a number: a bullet or a
+scenario among the acceptance criteria with no `AC1:` can't be traced, so it is counted and named.
 
 Edge cases are traced one by one, the same way: each case designed for a criterion is an `EC1: ...` line,
 starting with the criterion it belongs to (`EC1: AC2, boundary: booked exactly two hours before`), and its
@@ -43,6 +44,9 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from story_criteria import unnumbered  # noqa: E402
 
 DEFAULT_PREFIXES = "AC,EC,AB"
 ABUSERS = ("cheater", "thief", "forger", "vandal")
@@ -198,9 +202,11 @@ def main(argv=None) -> int:
     if missing:
         p.error(f"--also: no such file: {', '.join(map(str, missing))}")
     result = matrix(a.story, a.tests, a.trx, a.also)
+    without = unnumbered(read_text(a.story)) if "AC" in a.prefix.split(",") else None
     if not result["criteria"]:
-        print(f"no {a.prefix.split(',')[0]}1: ... lines found in {a.story}", file=sys.stderr)
+        print(without or f"no {a.prefix.split(',')[0]}1: ... lines found in {a.story}", file=sys.stderr)
         return 2
+    result["unnumbered"] = without
     if a.json:
         print(json.dumps(result, indent=2))
     else:
@@ -214,9 +220,11 @@ def main(argv=None) -> int:
             print(f"\n{o} doesn't start with a criterion the story has (EC1: AC2, ...)")
         for u in result["unnamed"]:
             print(f"\n{u} doesn't say who abuses it ({', '.join(ABUSERS)}): AB1: thief: ...")
+        if without:
+            print(f"\n{without}")
     good = {"proven"} if a.trx else {"covered", "proven"}
     if a.require_all and (any(row["status"] not in good for row in result["criteria"]) or result["orphans"]
-                          or result["unnamed"]):
+                          or result["unnamed"] or without):
         return 1
     return 0
 

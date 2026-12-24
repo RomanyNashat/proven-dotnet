@@ -88,7 +88,8 @@ If these stories are meant to be built now, offer to route them into the build p
 - Criteria cover the story's real cases (happy path + each meaningful branch) — precise and
   testable, not capped at a number. Exhaustive low-level permutations still belong in the test suite.
 - Never invent story points the developer didn't ask for.
-- Write files, nothing else. Never say a ticket was searched for or created: that isn't yours to do (§7.3).
+- Never search, create or change a ticket, with any tool, Bash included, and never say one was: the session
+  that started you does that (§7.3). What you write is files.
 - Never auto-commit generated files (the developer commits manually).
 - Keep elicitation to one focused round — don't over-interrogate.
 

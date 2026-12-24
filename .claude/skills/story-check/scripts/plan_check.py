@@ -22,10 +22,13 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "test-design" / "scripts"))  # no-mutate: any place on the path
+from story_criteria import unnumbered  # noqa: E402
+
 TASK = re.compile(r"^### Task (\d+)\b", re.M)
 SERVES = re.compile(r"^\*\*Serves\*\*:\s*(.*)$", re.M)
 CRITERION = re.compile(r"\bAC(\d+)\b")
-STORY_CRITERION = re.compile(r"\bAC(\d+):")
+STORY_CRITERION = re.compile(r"\bAC(\d+)\**:")
 USES = re.compile(r"^-\s*uses:\s*(?P<path>[^\s:]+):(?P<line>\d+)\s+`(?P<code>[^`]+)`", re.M)
 NEW = re.compile(r"^-\s*new:\s*(?P<what>.+?)\s*(?:—|--|-\s)\s*(?P<why>.*)$|^-\s*new:\s*(?P<bare>.+)$", re.M)
 ENDPOINT = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S+|\bendpoints?\b|\bcontrollers?\b", re.I)
@@ -50,7 +53,8 @@ def tasks(text: str) -> list[tuple[str, str]]:
 
 
 def check_scope(text: str, story: str) -> list[str]:
-    gaps = []
+    without = unnumbered(story)
+    gaps = [without] if without else []
     criteria = set(STORY_CRITERION.findall(story))
     served: set[str] = set()
     for number, block in tasks(text):
@@ -64,7 +68,7 @@ def check_scope(text: str, story: str) -> list[str]:
         if not names:
             gaps.append(f"Task {number} serves no criterion: name the AC it serves, mark it `enabler: <why>`, or drop it")
         for n in names:
-            if n not in criteria:
+            if n not in criteria and (criteria or not without):
                 gaps.append(f"Task {number} names AC{n}, which the story doesn't have")
         served.update(n for n in names if n in criteria)
     gaps += [f"AC{n} has no task" for n in sorted(criteria - served, key=int)]
