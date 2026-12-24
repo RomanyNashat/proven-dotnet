@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.142 — the story files agree with each other
+- `business-analyst` said "1–3 acceptance criteria per story" in one step and "not capped at a number" in
+  three other places. The cap is gone: a story has as many criteria as it has real cases.
+- The story review has seven graded dimensions, but two places said six, and its sample report left out
+  Brevity and graded a map B− with a C in it, though the overall grade is the lowest one. All fixed, and a
+  test keeps the story files in step (`tests/storyformat`).
+
 ## 0.3.141 — the trace test reads only its own spans
 - The Aspire sample's trace test failed once in a nightly run (2026-12-20) with a gRPC test's spans in its
   list and not its own. Activity sources belong to the process, so it also recorded the tests running beside
