@@ -3,6 +3,17 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.144 — stories come with bullets and no tag, and Gherkin is a choice
+- `/stories` writes acceptance criteria as bullets, one per real case. Ask for Gherkin and you get it, and
+  the draft's `Fields:` line says so. Requirements that arrive in Given/When/Then aren't that choice.
+- No tag on any title, sub-tasks included. The question about a title tag is gone, so there are two
+  questions before writing, not three.
+- "As a ..., I want ..." no longer comes with full style: it's written only when you choose it.
+- A team's own `story-format.md` is read first and wins. The draft runs through `story_format.py` before
+  you see it.
+- The evals follow the new default, with two new cases (Gherkin chosen, and Gherkin only in the source
+  text). They haven't been run on it yet.
+
 ## 0.3.143 — a script checks a story draft's format, and a team can bring its own
 - `story_format.py` (in `story-review`) refuses a draft at the line that's wrong: a `[BE]` tag, any tag on a
   story's title, a story with no criteria, Gherkin or an "As a" sentence nobody chose. Gherkin stays a
