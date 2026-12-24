@@ -39,7 +39,7 @@ Honor the answers. Sub-tasks always get `[BE]` regardless of the title-tag answe
 ### Step 2 — Generate the Hierarchy
 1. Identify the epic(s) — the capability being requested
 2. Decompose into user-facing stories (INVEST-compliant)
-3. Write 1–3 Gherkin acceptance criteria per story
+3. Write Gherkin acceptance criteria for every real case of the story, however many that is
 4. Break each story into sub-tasks (technical steps; keep implementation-light — the build
    pipeline fleshes these out)
 5. Note dependencies between stories
