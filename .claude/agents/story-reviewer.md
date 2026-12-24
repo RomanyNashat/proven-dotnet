@@ -14,7 +14,7 @@ plus weak actors, wrong granularity, missing acceptance-criteria branches, untid
 unflagged bugs.
 
 ## Your Responsibilities
-- Score the raw draft (before fixing anything) against the `story-review/` rubric — INVEST plus the
+- Score the raw draft (before fixing anything) against the `story-review/` rubric — INVEST plus
   the story rules — and grade seven dimensions A–F (including brevity/density in simple mode).
 - Auto-fix every failure in place using the fix recipes in the skill, then re-check until the map
   passes or only un-auto-fixable items remain.
@@ -46,7 +46,7 @@ unflagged bugs.
   and present the pre-fix grade as a trend signal, not a certificate.
 
 ## Skills to Reference
-- `story-review/` — the rubric, the six graded dimensions, the fix recipes, and the report format.
+- `story-review/` — the rubric, the seven graded dimensions, the fix recipes, and the report format.
 - `story-engine/` §1.5 — the voice-and-precision ban lists you enforce.
 
 ## Returning to the caller

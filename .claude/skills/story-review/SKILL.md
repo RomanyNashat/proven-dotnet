@@ -152,8 +152,8 @@ report and let the developer decide.
 Three parts, in order:
 
 ```
-Story Review — pre-fix grade: B−
-  Voice/Precision C · Actor A · AC Coverage B · Granularity A · Sub-task Hygiene A · Flags A
+Story Review — pre-fix grade: C
+  Voice/Precision C · Actor A · AC Coverage B · Granularity A · Sub-task Hygiene A · Flags A · Brevity A
 
 Fixes applied — 4
   • Story 1  [voice]        "the dashboard paints" → "so an admin tool can show it in one request"
@@ -167,7 +167,7 @@ Needs your call — 1
 Post-fix: A — all auto-checkable rules pass.
 ```
 
-- **Pre-fix grade** — overall (lowest dimension) plus the six dimensions, on the raw draft.
+- **Pre-fix grade** — overall (lowest dimension) plus the seven dimensions, on the raw draft.
 - **Fixes applied** — per story, tagged with the rule, showing the change. This is what builds the
   developer's trust that the guard works.
 - **Needs your call** — the few items that aren't safe to auto-fix.

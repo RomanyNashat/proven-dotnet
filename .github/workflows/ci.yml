@@ -59,6 +59,8 @@ jobs:
         run: python -m unittest discover tests/mutation -v
       - name: Story check (story_check.py)
         run: python -m unittest discover tests/storycheck -v
+      - name: The story files agree (criteria, review dimensions)
+        run: python -m unittest discover tests/storyformat -v
       - name: Plan check (plan_check.py)
         run: python -m unittest discover tests/plancheck -v
       - name: Solutions per repo (solutions.py)
