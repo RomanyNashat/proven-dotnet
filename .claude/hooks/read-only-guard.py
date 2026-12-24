@@ -289,7 +289,7 @@ def check(command: str, policy: str) -> None:
 def main() -> int:
     policy = sys.argv[1] if len(sys.argv) > 1 else "repo-reader"
     try:
-        event = json.load(sys.stdin)
+        event = json.load(sys.stdin.buffer)
     except ValueError:
         print("read-only guard: the hook input wasn't JSON, so the command was refused", file=sys.stderr)
         return 2
@@ -314,4 +314,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A refusal names the path, and Claude Code reads UTF-8: a Windows code page would garble an Arabic one.
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main())

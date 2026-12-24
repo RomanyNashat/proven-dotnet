@@ -22,8 +22,14 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "test-design" / "scripts"))  # no-mutate: any place on the path
-from story_criteria import unnumbered  # noqa: E402
+BESIDE = Path(__file__).resolve().parents[2] / "test-design" / "scripts"
+sys.path.insert(0, str(BESIDE))  # no-mutate: any place on the path
+try:
+    from story_criteria import unnumbered  # noqa: E402
+except ImportError:
+    print(f"plan_check.py needs {BESIDE / 'story_criteria.py'}, and it is missing or older than this script. The installer "
+          "skips a skill that has files of your own: move them out of test-design and install again.", file=sys.stderr)
+    sys.exit(2)
 
 TASK = re.compile(r"^### Task (\d+)\b", re.M)
 SERVES = re.compile(r"^\*\*Serves\*\*:\s*(.*)$", re.M)

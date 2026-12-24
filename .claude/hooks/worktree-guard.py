@@ -33,7 +33,7 @@ def decide(event):
 
 def main() -> None:
     try:
-        event = json.load(sys.stdin)
+        event = json.load(sys.stdin.buffer)
     except (json.JSONDecodeError, ValueError):
         return   # never block on a malformed event
     result = decide(event)

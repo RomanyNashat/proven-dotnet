@@ -30,9 +30,9 @@ TASKS = [
 
 def main():
     try:
-        payload = sys.stdin.read()
+        payload = sys.stdin.buffer.read()
     except Exception:
-        payload = ''
+        payload = b''
 
     real_stdin, real_argv = sys.stdin, sys.argv
     for module_name, args in TASKS:
@@ -41,7 +41,7 @@ def main():
                 module_name.replace('-', '_'), os.path.join(HERE, module_name + '.py'))
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
-            sys.stdin = io.StringIO(payload)       # each task gets the same payload
+            sys.stdin = io.TextIOWrapper(io.BytesIO(payload), encoding='utf-8')  # each task gets the same payload
             sys.argv = [module_name + '.py'] + args
             mod.main()
         except Exception as e:

@@ -81,7 +81,7 @@ def asked(event: dict) -> int:
 
 def main() -> int:
     try:
-        event = json.loads(sys.stdin.read() or "{}")
+        event = json.loads(sys.stdin.buffer.read() or b"{}")
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return 0  # a broken event or a missing schema never blocks an agent

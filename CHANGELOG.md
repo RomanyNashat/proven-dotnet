@@ -3,6 +3,18 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.147 — the hooks read an Arabic path or prompt on Windows
+- Claude Code sends each hook its event as UTF-8, and Python on Windows read it in the machine's code page. An
+  Arabic prompt was garbled in the journal. In a repo with an Arabic folder in its path, the journal wasn't kept
+  there, nothing came back after a compact, and an agent's handoff wasn't found.
+- A BOM at the start did more, on every system: hooks skipped their work, and the TDD gate and the read-only guard
+  refused every edit or command ("wasn't JSON").
+- All the hooks now read the bytes, and the two gates print an Arabic path as it is written.
+- CI hid this, because it sets `PYTHONUTF8`. The new tests run every hook that reads an event without it, on the
+  Windows code pages, with a BOM and without.
+- `plan_check.py` says what to do when `test-design` beside it is missing or older, instead of stopping with a
+  Python error.
+
 ## 0.3.146 — a ticket's criteria get their numbers when the build starts
 - Bullets and scenarios from a ticket have no numbers, and the plan check said "names AC1, which the story
   doesn't have". It now says how many criteria need a number and how to write it, and so does the trace.

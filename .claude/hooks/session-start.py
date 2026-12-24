@@ -36,7 +36,7 @@ def main():
         # owns that case.
         try:
             import json as _json
-            payload = _json.loads(sys.stdin.read() or '{}')
+            payload = _json.loads(sys.stdin.buffer.read() or b'{}')
         except Exception:
             payload = {}
         if payload.get('source') == 'compact':

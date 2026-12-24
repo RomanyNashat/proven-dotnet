@@ -38,7 +38,7 @@ def record_for_done_gate(event):
 
 def main():
     try:
-        raw = sys.stdin.read()
+        raw = sys.stdin.buffer.read().decode('utf-8-sig', errors='replace')
     except Exception:
         return
     try:

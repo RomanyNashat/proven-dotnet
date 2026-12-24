@@ -8,6 +8,9 @@ dominates the work they actually do.
 
 Behaviour is a faithful port — same env vars, same file locations, same formats —
 so a session that started under the Node hooks stays readable by these.
+
+A hook reads its event as bytes, `json.load(sys.stdin.buffer)`: Claude Code writes UTF-8, and `sys.stdin` as text
+is the machine's code page on Windows, which garbles an Arabic path. json finds the encoding, and a BOM, itself.
 """
 
 import json
@@ -73,13 +76,6 @@ def append_log(file_path, message):
     ensure_dir(os.path.dirname(file_path))
     with open(file_path, 'a', encoding='utf-8') as f:
         f.write(f'[{_iso_now()}] {message}\n')
-
-
-def read_stdin():
-    try:
-        return sys.stdin.read()
-    except Exception:
-        return ''
 
 
 def warn(script, message):

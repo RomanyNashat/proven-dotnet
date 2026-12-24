@@ -42,7 +42,7 @@ def main():
         return
 
     try:
-        data = json.loads(sys.stdin.read() or '{}')
+        data = json.loads(sys.stdin.buffer.read() or b'{}')
     except Exception:
         return
 
