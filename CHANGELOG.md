@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.158 — the eval suite can run the model alone in the same round
+- `eval-suite` has a new choice, `arms`: beside the harness, the model with none of it, taking turns in one round. The
+  report counts the cases that got better and worse with the harness, names them, and shows what each arm cost.
+- `suite.py versus` sets those differences beside the noise floor. The default round and its cost are unchanged.
+
 ## 0.3.157 — the callers a request doesn't name
 - `tdd-guide` looks at every caller before it changes a member others call, says what each one needs, and keeps the
   change away from the ones that had to stay as they were, with a test on one of them.

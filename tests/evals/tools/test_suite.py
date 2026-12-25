@@ -53,8 +53,7 @@ class Workspace:
 class SuitePlan(unittest.TestCase):
     def test_plan_takes_the_fixtures_in_turn(self):
         # One round of every fixture, then the next: a slow or limited hour doesn't land on one fixture alone
-        self.assertEqual(suite.plan(SUITE), [{"fixture": "fx-a", "n": 1}, {"fixture": "fx-b", "n": 1},
-                                             {"fixture": "fx-a", "n": 2}, {"fixture": "fx-b", "n": 2}])
+        self.assertEqual([(r["fixture"], r["n"]) for r in suite.plan(SUITE)], [("fx-a", 1), ("fx-b", 1), ("fx-a", 2), ("fx-b", 2)])
 
     def test_plan_runs_override_for_a_plumbing_check(self):
         self.assertEqual(len(suite.plan(SUITE, "1")), 2)

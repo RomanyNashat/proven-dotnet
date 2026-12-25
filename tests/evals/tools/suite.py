@@ -1,7 +1,8 @@
 """An eval suite: a fixed set of fix evals run the same way before and after a change to the harness.
 
-    python3 tools/suite.py plan <suite.json> [runs]                  # the runs, as a JSON matrix
-    python3 tools/suite.py collect <suite.json> <runs> <results>     # one result file (JSON, to stdout)
+    python3 tools/suite.py plan <suite.json> [runs [arms]]           # the runs, as a JSON matrix
+    python3 tools/suite.py collect <suite.json> <runs> <results> [arm]   # one result file (JSON, to stdout)
+    python3 tools/suite.py versus <with> <without> [<first> <second>]    # what the harness changed, in one round
     python3 tools/suite.py report <result.json> [<baseline.json>]    # Markdown; exit 1 if a case got worse
     python3 tools/suite.py noise <first.json> <second.json>          # the noise floor of two runs of one SHA
 
@@ -16,6 +17,11 @@ it installed, in `ref.txt`): whatever differs between them is noise, not the har
 each case whose pass rate differs and the floor, the largest difference (`gate.py noise`). A later
 before-and-after difference no larger than the floor is not shown by the suite. It refuses two results
 of different suites, arms or commits, or a result whose runs installed more than one commit.
+
+`versus` compares two arms of one round: the harness, and the model alone (`no-rules`), at one commit. It counts the
+cases that pass more often with the harness and those that pass less often, and names them. Given the two results
+that set the noise floor, a difference no larger than a fixture's floor is counted apart. It is something to read:
+a worse case doesn't fail it.
 
 Each run gets tags for why it lost points, so a drop says where to look: `left-nothing` (no service copy
 came back), `limit` (it hit a usage or rate limit), `error` (Claude Code ended in an error), `no-build`,
@@ -54,10 +60,17 @@ def load(path):
     return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
-def plan(suite, runs=None):
+def keep_as(suite, arm):
+    """What a run's folder starts with: `suite` for the suite's own arm, the arm's name for another."""
+    return "suite" if arm == suite["arm"] else arm
+
+
+def plan(suite, runs=None, arms=None):
     n = int(runs or suite["runs"])
     # The fixtures take turns, so a slow or limited hour doesn't fall on one of them alone.
-    return [{"fixture": f, "n": i} for i in range(1, n + 1) for f in suite["fixtures"]]
+    # The arms of one round do too.
+    return [{"fixture": f, "n": i, "arm": arm, "keep": f"{keep_as(suite, arm)}-{f}-{i}"}
+            for i in range(1, n + 1) for f in suite["fixtures"] for arm in arms or [suite["arm"]]]
 
 
 def tokens(usage):
@@ -128,26 +141,27 @@ def refused(result):
             if (why := run.get("isolation", ["no record of what it loaded"]))]
 
 
-def refs(runs_dir):
+def refs(runs_dir, prefix="suite"):
     """The commits the runs installed, from each run's ref.txt."""
     found = set()
-    for kept in pathlib.Path(runs_dir).glob("suite-*"):
+    for kept in pathlib.Path(runs_dir).glob(f"{prefix}-*"):
         ref = kept / "ref.txt"
         if ref.exists() and ref.read_text(encoding="utf-8").strip():
             found.add(ref.read_text(encoding="utf-8").strip())
     return sorted(found)
 
 
-def collect(suite, runs_dir, results_dir, evals=EVALS):
-    out = {"suite": suite["name"], "arm": suite["arm"], "refs": refs(runs_dir), "fixtures": {}}
-    arm = suite["arm"]
+def collect(suite, runs_dir, results_dir, evals=EVALS, arm=None):
+    arm = arm or suite["arm"]
+    prefix = keep_as(suite, arm)
+    out = {"suite": suite["name"], "arm": arm, "refs": refs(runs_dir, prefix), "fixtures": {}}
     for fixture in suite["fixtures"]:
         manifest = load(evals / fixture / "fixture.json")
         folder = pathlib.Path(results_dir) / fixture
         table = grade.grade(evals / fixture, folder)[1] if folder.is_dir() else {}
         graded = {name: {"built": c["built"], "results": {k: ok for k, (ok, _) in c["results"].items()}}
                   for name, c in table.items()}
-        kept_runs = sorted(pathlib.Path(runs_dir).glob(f"suite-{fixture}-*"), key=lambda p: int(p.name.rsplit("-", 1)[1]))
+        kept_runs = sorted(pathlib.Path(runs_dir).glob(f"{prefix}-{fixture}-*"), key=lambda p: int(p.name.rsplit("-", 1)[1]))
         runs = {}
         for kept in kept_runs:
             n = kept.name.rsplit("-", 1)[1]
@@ -276,13 +290,60 @@ def noise(first, second):
     return "\n".join(lines), []
 
 
+def versus(with_, without, first=None, second=None):
+    """Markdown on what the harness changed between two arms of a round, and the refusals if they can't be compared."""
+    refusals = []
+    if with_["suite"] != without["suite"]:
+        refusals.append(f"different suite: {with_['suite']} and {without['suite']}")
+    if with_["arm"] == without["arm"]:
+        refusals.append(f"both results are {with_['arm']}")
+    for result in (with_, without):
+        refusals += [f"{result['arm']} {r}" for r in refused(result)]
+    if len(set(with_["refs"] + without["refs"])) > 1:
+        refusals.append(f"different commits: {', '.join(sorted(set(with_['refs'] + without['refs'])))}")
+    if first:
+        refusals += [f"the noise floor: {r}" for r in noise(first, second)[1]]
+    if refusals:
+        return "", refusals
+    lines = [f"## {with_['suite']}: {with_['arm']} against {without['arm']}", "",
+             "| Fixture | Runs | Better with it | Worse with it | Within the noise | Cost, median |", "|---|---|---|---|---|---|"]
+    total = {"better": 0, "worse": 0, "noise": 0}
+    for name, fx in with_["fixtures"].items():
+        a, b = fx["scores"]["arms"][with_["arm"]], without["fixtures"][name]["scores"]["arms"][without["arm"]]
+        if not a["runs"] or not b["runs"]:
+            lines.append(f"| {name} | {a['runs']} and {b['runs']} | can't compare: an arm has no runs | - | - | - |")
+            continue
+        floor = None
+        if first:
+            pair = [r["fixtures"][name]["scores"]["arms"][r["arm"]] for r in (first, second)]
+            floor = gate.noise({"arms": {"first": pair[0], "second": pair[1]}}, "first", "second")[1] if all(p["runs"] for p in pair) else None
+        found = {"better": [], "worse": [], "noise": []}
+        for case, before, after in gate.noise({"arms": {"without": b, "with": a}}, "without", "with")[0]:
+            kind = "noise" if floor is not None and abs(after - before) <= floor else "better" if after > before else "worse"
+            found[kind].append(f"{case} ({before:.2f} → {after:.2f})")
+        for kind, cases in found.items():
+            total[kind] += len(cases)
+
+        def cell(kind):
+            return f"{len(found[kind])}" + (f": {', '.join(found[kind])}" if found[kind] else "")
+
+        within = "not measured" if floor is None else f"{floor:.2f}" + (f": {', '.join(found['noise'])}" if found["noise"] else "")
+        cost = [fmt(summary(r["fixtures"][name], r["arm"])["cost"], "cost") for r in (without, with_)]
+        lines.append(f"| {name} | {a['runs']} and {b['runs']} | {cell('better')} | {cell('worse')} | {within} | {' → '.join(cost)} |")
+    counted = f"{total['better']} better, {total['worse']} worse" + (f", {total['noise']} within the noise" if first else "")
+    lines += ["", f"**All fixtures: {counted}.**", "", "Each case shows its pass rate without the harness, then with it."]
+    if not first:
+        lines += ["No noise floor was given, so some of these differences may be the model varying from run to run."]
+    return "\n".join(lines), []
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["plan"] and len(argv) in (2, 3):
-        print(json.dumps(plan(load(argv[1]), argv[2] if len(argv) == 3 else None)))
+    if argv[:1] == ["plan"] and len(argv) in (2, 3, 4):
+        print(json.dumps(plan(load(argv[1]), argv[2] if len(argv) > 2 else None, argv[3].split() if len(argv) > 3 else None)))
         return 0
-    if argv[:1] == ["collect"] and len(argv) == 4:
-        print(json.dumps(collect(load(argv[1]), argv[2], argv[3]), indent=2, sort_keys=True))
+    if argv[:1] == ["collect"] and len(argv) in (4, 5):
+        print(json.dumps(collect(load(argv[1]), argv[2], argv[3], arm=argv[4] if len(argv) > 4 else None), indent=2, sort_keys=True))
         return 0
     if argv[:1] == ["report"] and len(argv) in (2, 3):
         text, failures = report(load(argv[1]), load(argv[2]) if len(argv) == 3 else None)
@@ -292,6 +353,14 @@ def main(argv=None):
         text, refusals = noise(load(argv[1]), load(argv[2]))
         for r in refusals:
             print(f"::error title=eval noise::{r}", file=sys.stderr)
+        if refusals:
+            return 2
+        print(text)
+        return 0
+    if argv[:1] == ["versus"] and len(argv) in (3, 5):
+        text, refusals = versus(*(load(path) for path in argv[1:]))
+        for r in refusals:
+            print(f"::error title=eval versus::{r}", file=sys.stderr)
         if refusals:
             return 2
         print(text)

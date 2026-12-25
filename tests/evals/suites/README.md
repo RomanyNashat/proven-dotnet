@@ -71,6 +71,19 @@ cases that differed. A before-and-after difference no larger than the floor is n
 It refuses two results of different commits, or a result whose runs installed more than one (each run
 keeps the SHA it installed, and the result lists them as `refs`).
 
+## With and without the harness
+
+`arms: with-proven no-rules` runs each fixture twice as often in one round: with the whole harness, and the model alone.
+The arms take turns. The report ends with how many cases pass more often with the harness and how many less often, by
+name, and what each arm cost. A worse case doesn't fail the job: it is what the round is for.
+
+It doubles the runs, so it isn't the default. To set the differences beside the noise, download both rounds and add
+the two results that measured the floor:
+
+```
+python3 tests/evals/tools/suite.py versus ev1-result.json ev1-no-rules-result.json first/ev1-result.json second/ev1-result.json
+```
+
 ## The baseline
 
 Download `suite-result` from a run at `main`, and commit its `ev1-result.json` here as

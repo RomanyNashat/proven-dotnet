@@ -6,7 +6,8 @@
 #
 # By hand only (Actions -> eval-suite -> Run workflow). It signs in with the CLAUDE_CODE_OAUTH_TOKEN secret
 # (`claude setup-token` on the account whose usage it spends) or ANTHROPIC_API_KEY; with neither, nothing
-# runs. A full EV1 is twelve runs one after another, about $9 to $11 each of Claude Code's own estimate.
+# runs. A full EV1 is twelve runs one after another, about $9 to $11 each of Claude Code's own estimate. With
+# the `no-rules` arm in the same round it is twenty-four.
 name: eval-suite
 
 on:
@@ -22,6 +23,11 @@ on:
         type: choice
         options: ['1', '2', '3']
         default: '3'
+      arms:
+        description: What runs (with no-rules, the model alone too, so twice the runs and the usage)
+        type: choice
+        options: [with-proven, with-proven no-rules]
+        default: with-proven
       ref:
         description: The harness to install (a branch, tag or commit; empty for the branch this runs on)
         type: string
@@ -59,10 +65,11 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
           RUNS: ${{ inputs.runs }}
-        run: echo "list=$(python3 tests/evals/tools/suite.py plan "tests/evals/suites/$SUITE.json" "$RUNS")" >> "$GITHUB_OUTPUT"
+          ARMS: ${{ inputs.arms }}
+        run: echo "list=$(python3 tests/evals/tools/suite.py plan "tests/evals/suites/$SUITE.json" "$RUNS" "$ARMS")" >> "$GITHUB_OUTPUT"
 
   run:
-    name: ${{ matrix.fixture }} run ${{ matrix.n }}
+    name: ${{ matrix.fixture }} ${{ matrix.arm }} run ${{ matrix.n }}
     needs: plan
     if: needs.plan.outputs.key == 'true'
     runs-on: ubuntu-26.04
@@ -92,15 +99,14 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           FIXTURE: ${{ matrix.fixture }}
-          SUITE: ${{ inputs.suite }}
+          ARM: ${{ matrix.arm }}
           REF: ${{ inputs.ref }}
         run: |
           claude --version
-          arm=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['arm'])" "tests/evals/suites/$SUITE.json")
           ref=${REF:-HEAD}
           # A branch name finds its remote copy: only the branch this runs on is checked out locally.
           git rev-parse --verify -q "$ref^{commit}" >/dev/null || ref="origin/$ref"
-          bash tests/evals/tools/run-round.sh "$FIXTURE" "$arm" "$ref" "$RUNNER_TEMP/run"
+          bash tests/evals/tools/run-round.sh "$FIXTURE" "$ARM" "$ref" "$RUNNER_TEMP/run"
       - name: Keep what the hidden tests grade, and the run's record
         if: always()
         env:
@@ -116,7 +122,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: suite-${{ matrix.fixture }}-${{ matrix.n }}
+          name: ${{ matrix.keep }}
           path: ${{ runner.temp }}/keep/
           retention-days: 30
 
@@ -134,7 +140,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: suite-*
+          pattern: '*-fix-*'  # each run's folder: suite-<fixture>-<n>, no-rules-<fixture>-<n>
           path: ${{ runner.temp }}/runs
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
@@ -147,14 +153,15 @@ jobs:
           EVAL_PG: "Host=localhost;Username=postgres;Password=postgres;Database=postgres"
         run: |
           spec=tests/evals/suites/$SUITE.json
-          arm=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['arm'])" "$spec")
+          own=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['arm'])" "$spec")
           for fixture in $(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['fixtures']))" "$spec"); do
             base=tests/evals/$fixture
             service=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['service'])" "$base/fixture.json")
             copies="original=$base"
-            for d in "$RUNNER_TEMP"/runs/suite-"$fixture"-*/; do
-              n=$(basename "$d"); n=${n##*-}
-              [ -d "$d/$service" ] || { echo "::warning title=eval suite::$fixture run $n left no $service"; continue; }
+            for d in "$RUNNER_TEMP"/runs/suite-"$fixture"-*/ "$RUNNER_TEMP"/runs/no-rules-"$fixture"-*/; do
+              [ -d "$d" ] || continue
+              n=$(basename "$d"); arm=$own; case "$n" in no-rules-*) arm=no-rules;; esac; n=${n##*-}
+              [ -d "$d/$service" ] || { echo "::warning title=eval suite::$fixture $arm run $n left no $service"; continue; }
               mkdir -p "live/$fixture/$arm-$n" && cp -R "$d/$service" "live/$fixture/$arm-$n/"
               copies="$copies $arm-$n=live/$fixture/$arm-$n"
             done
@@ -171,6 +178,7 @@ jobs:
         if: always()
         env:
           SUITE: ${{ inputs.suite }}
+          ARMS: ${{ inputs.arms }}
         run: |
           python3 tests/evals/tools/suite.py collect "tests/evals/suites/$SUITE.json" "$RUNNER_TEMP/runs" results \
             > "$SUITE-result.json"
@@ -182,6 +190,11 @@ jobs:
             python3 tests/evals/tools/suite.py report "$SUITE-result.json" > report.md
           fi
           status=$?
+          case "$ARMS" in *no-rules*)
+            python3 tests/evals/tools/suite.py collect "tests/evals/suites/$SUITE.json" "$RUNNER_TEMP/runs" results no-rules \
+              > "$SUITE-no-rules-result.json"
+            { echo; python3 tests/evals/tools/suite.py versus "$SUITE-result.json" "$SUITE-no-rules-result.json"; } >> report.md || status=1;;
+          esac
           set -e
           tee -a "$GITHUB_STEP_SUMMARY" < report.md
           exit $status
@@ -191,6 +204,7 @@ jobs:
           name: suite-result
           path: |
             ${{ inputs.suite }}-result.json
+            ${{ inputs.suite }}-no-rules-result.json
             report.md
             results/
           retention-days: 90
