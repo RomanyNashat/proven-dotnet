@@ -336,5 +336,107 @@ class SuiteNoise(unittest.TestCase):
             self.assertEqual(suite.main(["noise", str(a), str(a)]), 0)
 
 
+class WithoutProven(unittest.TestCase):
+    """The same round with a second arm: the model alone, no harness. What did the harness change?"""
+
+    GOOD, BAD = {"K01": True, "K02": True, "R1": True}, {"K01": True, "K02": False, "R1": True}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ws = Workspace(self.tmp.name)
+
+    def ran(self, arm, fx, n, outcomes, cost=9.0, proof=True, ref="a" * 40):
+        prefix = "suite" if arm == "with-proven" else arm
+        d = self.ws.runs / f"{prefix}-{fx}-{n}"
+        d.mkdir(parents=True)
+        (d / "usage.json").write_text(json.dumps(usage(40, cost, 20000)))
+        (d / "stderr.txt").write_text("")
+        (d / "ref.txt").write_text(ref)
+        (d / "loaded.json").write_text(json.dumps(record(arm=arm) if proof is True else proof))
+        self.ws.graded(fx, f"{arm}-{n}", True, outcomes)
+
+    def collect(self, arm=None):
+        return suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals, arm=arm)
+
+    def round(self, with_a, without_a):
+        for fx, more in (("fx-a", (with_a, without_a)), ("fx-b", ([self.GOOD] * 2, [self.GOOD] * 2))):
+            for arm, runs, cost in (("with-proven", more[0], 9.0), ("no-rules", more[1], 2.5)):
+                for n, outcomes in enumerate(runs, 1):
+                    self.ran(arm, fx, n, outcomes, cost)
+        return self.collect(), self.collect("no-rules")
+
+    def test_the_second_arm_is_in_the_same_round_and_takes_turns(self):
+        both = suite.plan(SUITE, "1", ["with-proven", "no-rules"])
+        self.assertEqual([("fx-a", "with-proven", "suite-fx-a-1"), ("fx-a", "no-rules", "no-rules-fx-a-1"),
+                          ("fx-b", "with-proven", "suite-fx-b-1"), ("fx-b", "no-rules", "no-rules-fx-b-1")],
+                         [(r["fixture"], r["arm"], r["keep"]) for r in both])
+
+    def test_a_suite_run_the_usual_way_costs_what_it_did(self):
+        self.assertEqual(4, len(suite.plan(SUITE)))
+        self.assertEqual({"with-proven"}, {r["arm"] for r in suite.plan(SUITE)})
+
+    def test_each_arm_is_collected_on_its_own(self):
+        with_, without = self.round([self.GOOD] * 2, [self.BAD] * 2)
+        self.assertEqual(("with-proven", "no-rules"), (with_["arm"], without["arm"]))
+        self.assertEqual((2, 0), (with_["fixtures"]["fx-a"]["scores"]["arms"]["with-proven"]["passes"]["K02"],
+                                  without["fixtures"]["fx-a"]["scores"]["arms"]["no-rules"]["passes"]["K02"]))
+
+    def test_story_what_got_better_and_what_got_worse_with_proven(self):
+        # Given a round where the harness fixes K02 and breaks K01 in one run of two
+        with_, without = self.round([self.GOOD, {**self.GOOD, "K01": False}], [self.BAD] * 2)
+        text, refusals = suite.versus(with_, without)
+        # Then the table counts both, names the cases, and shows what each arm cost
+        self.assertEqual([], refusals)
+        self.assertIn("| fx-a | 2 and 2 | 1: K02 (0.00 → 1.00) | 1: K01 (1.00 → 0.50) | not measured | $2.50 → $9.00 |", text)
+        self.assertIn("| fx-b | 2 and 2 | 0 | 0 | not measured |", text)
+        self.assertIn("**All fixtures: 1 better, 1 worse.**", text)
+        self.assertIn("No noise floor was given", text)
+
+    def test_story_a_difference_the_noise_explains_isnt_counted(self):
+        with_, without = self.round([self.GOOD, {**self.GOOD, "K01": False}], [self.BAD] * 2)
+        noisy = json.loads(json.dumps(with_))
+        noisy["fixtures"]["fx-a"]["scores"]["arms"]["with-proven"]["passes"]["K01"] = 2
+        text, _ = suite.versus(with_, without, with_, noisy)
+        self.assertIn("| fx-a | 2 and 2 | 1: K02 (0.00 → 1.00) | 0 | 0.50: K01 (1.00 → 0.50) |", text)
+        self.assertIn("**All fixtures: 1 better, 0 worse, 1 within the noise.**", text)
+        self.assertNotIn("No noise floor was given", text)
+
+    def test_what_cant_be_compared_is_refused(self):
+        with_, without = self.round([self.GOOD] * 2, [self.BAD] * 2)
+        self.assertIn("different suite: EVX and EV2", suite.versus(with_, {**without, "suite": "EV2"})[1])
+        self.assertIn("both results are with-proven", suite.versus(with_, with_)[1])
+        self.assertIn("different commits", " ".join(suite.versus(with_, {**without, "refs": ["b" * 40]})[1]))
+        self.assertIn("the noise floor", " ".join(suite.versus(with_, without, with_, {**with_, "refs": ["b" * 40]})[1]))
+
+    def test_a_run_of_the_model_alone_that_loaded_proven_is_refused(self):
+        self.ran("with-proven", "fx-a", 1, self.GOOD)
+        self.ran("no-rules", "fx-a", 1, self.GOOD, proof=record())
+        self.assertIn("fx-a run 1", " ".join(suite.versus(self.collect(), self.collect("no-rules"))[1]))
+
+    def test_an_arm_with_no_runs_says_so(self):
+        self.ran("with-proven", "fx-a", 1, self.GOOD)
+        self.ran("no-rules", "fx-b", 1, self.GOOD)
+        self.assertIn("| fx-a | 1 and 0 | can't compare: an arm has no runs |", suite.versus(self.collect(), self.collect("no-rules"))[0])
+
+    def test_main_prints_it_and_never_fails_a_worse_case(self):
+        with_, without = self.round([self.BAD] * 2, [self.GOOD] * 2)
+        paths = []
+        for name, result in (("w", with_), ("n", without)):
+            paths.append(pathlib.Path(self.tmp.name) / f"{name}.json")
+            paths[-1].write_text(json.dumps(result))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, suite.main(["versus", *map(str, paths)]))
+            self.assertEqual(2, suite.main(["versus", str(paths[0]), str(paths[0])]))
+            self.assertEqual(2, suite.main(["versus", *map(str, paths), str(paths[0])]))
+        self.assertIn("0 better, 1 worse", out.getvalue())
+
+    def test_the_workflow_runs_the_second_arm_only_when_asked(self):
+        text = (suite.EVALS.parent.parent / ".github" / "workflows" / "eval-suite.yml").read_text(encoding="utf-8")
+        self.assertIn("default: with-proven", text)
+        self.assertIn("suite.py versus", text)
+
+
 if __name__ == "__main__":
     unittest.main()
