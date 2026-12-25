@@ -48,6 +48,16 @@ class Mutations(unittest.TestCase):
         self.assertIn("ok = 0 >= x <= 9", mutants)
         self.assertIn("ok = 0 < x > 9", mutants)
 
+    def test_the_shards_together_are_every_mutant_once(self):
+        plan = [mutate.Mutant("g.py", i, i, "x") for i in range(10)]
+        parts = [mutate.shard_of(plan, f"{n}/4") for n in (1, 2, 3, 4)]
+        self.assertEqual([3, 3, 2, 2], [len(p) for p in parts])
+        self.assertEqual(plan, sorted((m for p in parts for m in p), key=lambda m: m.index))
+        self.assertEqual(plan, mutate.shard_of(plan, "1/1"))
+        for wrong in ("0/4", "5/4"):
+            with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
+                mutate.shard_of(plan, wrong)
+
     def test_a_line_marked_no_mutate_is_left_alone(self):
         folder = Path(tempfile.mkdtemp(prefix="mutate "))
         self.addCleanup(shutil.rmtree, folder, True)
