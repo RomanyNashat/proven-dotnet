@@ -34,6 +34,13 @@ Each run that lost points is tagged:
 | `regression` | a test of what already worked failed |
 | `missed` | a planted problem stayed |
 
+## How much code a run left
+
+Beside each run's tags and failed cases the report shows its production lines: C# lines that hold code, without tests,
+comments, blank lines, generated files or build output, and the change from the original service. Two runs can both do the
+job, one in 40 lines and one in 400, and the verdict alone doesn't show it. It is a number to read. No rule passes
+or fails on it, and fewer lines with a failed case is not better.
+
 ## What each run loaded
 
 A run counts only if it loaded its own part of the harness and nothing of the machine it ran on. Each run keeps

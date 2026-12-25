@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.151 — an eval shows how much production code each run left
+- The suite's report has a new column beside each run's failed cases: the C# lines that hold production code (no tests,
+  comments, blank lines, generated files or build output) and the change from the original.
+- It is a number to read, not a gate: two runs can both do the job, one in 40 lines and one in 400.
+
 ## 0.3.150 — an eval run counts only if it proves what it loaded
 - A baseline run could read something of the machine it ran on (a `CLAUDE.md` in a folder above it, the
   account's servers, auto memory), and nothing in its result said so. Each run now keeps `loaded.json`, from the

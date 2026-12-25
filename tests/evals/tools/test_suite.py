@@ -218,7 +218,7 @@ class ProductionLines(unittest.TestCase):
             "Checks/Checks.csproj": '<PackageReference Include="Microsoft.NET.Test.Sdk" />', "Checks/Deep/Fake.cs": "a\n"}))
 
     def test_production_code_with_test_in_a_name_is_counted(self):
-        self.assertEqual(3, self.count({"App/LabTest.cs": "a\n", "App/TestResults/Reader.cs": "a\n", "App/Contest/B.cs": "a\n"}))
+        self.assertEqual(3, self.count({"App/LabTest.cs": "a\n", "App/TestResults/Reader.cs": "a\n", "App.Contest/B.cs": "a\n"}))
 
     def test_arabic_text_in_another_encoding_doesnt_stop_the_report(self):
         self.assertEqual(1, self.count({"A.cs": 'var a = "موعد"; // تعليق\n// تعليق\n'}, encoding="cp1256"))
