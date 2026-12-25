@@ -13,6 +13,10 @@ from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "story-flow" / "scripts"
 CHANGE_DIFF = SCRIPTS.parents[1] / "test-coverage" / "scripts" / "change_diff.py"
+sys.path.insert(0, str(SCRIPTS))
+import epic_status  # noqa: E402
+import stories  # noqa: E402
+
 MOVE, NOTICE, REPORT = "feature/DEMO-1/move", "feature/DEMO-2/notice", "feature/DEMO-3/report"
 
 
@@ -131,6 +135,33 @@ class WhereItStarts(Epic):
                 self.assertIn(said, done.stderr)
         self.assertEqual("trunk", self.saved("DEMO-3")["base"]["kind"])
 
+    def test_a_story_below_with_no_branch_of_its_own_is_refused(self):
+        self.ledger("start", "DEMO-1", "--title", "Move", "--from", "main")  # its branch isn't cut yet
+        self.git("switch", "-q", "-c", NOTICE)
+        self.assertIn("no branch for DEMO-1 here (main)", self.ledger("start", "DEMO-2", "--title", "x", "--on", "DEMO-1", ok=False).stderr)
+        self.git("switch", "-q", "--detach")
+        self.ledger("start", "DEMO-3", "--title", "Report", "--from", "main")
+        self.git("switch", "-q", NOTICE)
+        self.assertIn("(none recorded)", self.ledger("start", "DEMO-2", "--title", "x", "--on", "DEMO-3", ok=False).stderr)
+        self.story("DEMO-4", MOVE, "--from", "main")
+        self.git("switch", "-q", NOTICE)
+        self.git("branch", "-D", MOVE)
+        self.assertIn(f"no branch for DEMO-4 here ({MOVE})", self.ledger("start", "DEMO-2", "--title", "x", "--on", "DEMO-4", ok=False).stderr)
+
+    def test_the_commit_kept_is_where_the_branch_was_cut_not_where_main_is_now(self):
+        cut = self.git("rev-parse", "main")
+        self.story("DEMO-1", MOVE)
+        self.git("switch", "-q", "main")
+        self.commit("someone else", **{"src/Other.cs": "o\n"})
+        self.git("switch", "-q", MOVE)
+        self.ledger("base", "DEMO-1", "--from", "main")
+        self.assertEqual(cut, self.saved("DEMO-1")["base"]["commit"])
+
+    def test_a_branch_that_shares_no_commit_is_refused(self):
+        self.git("switch", "-q", "--orphan", "feature/DEMO-1/new")
+        self.commit("new", **{"new.cs": "n\n"})
+        self.assertIn("shares no commit with main", self.ledger("start", "DEMO-1", "--title", "x", "--from", "main", ok=False).stderr)
+
     def test_two_stories_cant_each_start_from_the_other(self):
         self.story("DEMO-1", MOVE, "--from", "main")
         self.story("DEMO-2", NOTICE, "--on", "DEMO-1", cut_from=MOVE)
@@ -235,6 +266,28 @@ class ComparedFromTheStart(Epic):
         self.to_build("DEMO-2")
         self.assertEqual((merged, ["tdd-guide"]), (self.next("DEMO-2")["since"], self.next("DEMO-2")["agents"]))
 
+    def test_the_start_holds_when_this_story_is_rebased_on_an_earlier_commit_of_the_one_below(self):
+        first = self.story("DEMO-1", MOVE, "--from", "main", **{"src/Payments/Refund.cs": "x\n"})
+        self.commit("more", **{"src/Payments/Fee.cs": "f\n"})
+        self.story("DEMO-2", NOTICE, "--on", "DEMO-1", cut_from=MOVE, **{"src/Notices/Notice.cs": "n\n"})
+        self.git("rebase", "-q", "--onto", first, MOVE, NOTICE)
+        self.git("branch", "-D", MOVE)
+        self.to_build("DEMO-2")
+        self.assertEqual((first, ["tdd-guide"]), (self.next("DEMO-2")["since"], self.next("DEMO-2")["agents"]))
+
+    def test_a_file_not_committed_yet_counts_on_the_storys_own_branch(self):
+        self.story("DEMO-3", REPORT, "--from", "main")
+        self.to_build("DEMO-3")
+        self.write(**{"src/Payments/Fee.cs": "f\n"})
+        self.assertEqual("record", self.next("DEMO-3")["action"])
+
+    def test_before_the_branch_is_recorded_the_story_is_what_is_checked_out(self):
+        self.ledger("start", "DEMO-3", "--title", "Report", "--from", "main")
+        self.git("switch", "-q", "-c", REPORT)
+        here = self.commit("work", **{"src/Reports/Late.cs": "r\n"})
+        clone = stories.Clone(self.repo)
+        self.assertEqual((here, False), (clone.tip(clone.stories["DEMO-3"]), clone.away(clone.stories["DEMO-3"])))
+
     def test_a_story_whose_branch_isnt_checked_out_is_read_from_its_branch(self):
         # Given DEMO-3 in build, and DEMO-1's branch with its refund files checked out, one more not committed
         self.three()
@@ -312,6 +365,10 @@ class Warnings(Epic):
         self.assertEqual([("moved", "DEMO-1")], [(w["kind"], w["story"]) for w in step["warnings"]])
         self.assertIn("Open the MR?", step["question"])
         self.assertIn("DEMO-1 has 1 commit this story doesn't have", step["question"])
+        self.git("switch", "-q", MOVE)
+        self.commit("another", **{"src/Visits/Move.cs": "again\n"})
+        self.git("switch", "-q", NOTICE)
+        self.assertIn("DEMO-1 has 2 commits this story doesn't have", self.next("DEMO-2")["question"])
         # And taking it in clears it
         self.git("merge", "-q", "--no-edit", MOVE)
         self.assertEqual([], self.next("DEMO-2")["warnings"])
@@ -344,17 +401,30 @@ class Warnings(Epic):
         self.story("DEMO-2", NOTICE, "--on", "DEMO-1", cut_from=MOVE, **{"src/Notices/Notice.cs": "n\n"})
         self.story("DEMO-3", REPORT, "--from", "main", **{"src/Reports/List.cs": "c\n"})
         self.assertEqual([("conflict", "DEMO-1")], self.kinds("DEMO-3"))
+        # And DEMO-2, which didn't touch that file, isn't told about it: it is DEMO-1's to settle
+        self.git("switch", "-q", NOTICE)
+        self.assertEqual([], self.kinds("DEMO-2"))
 
     def test_a_git_that_cant_try_a_merge_says_so(self):
         self.three()
-        sys.path.insert(0, str(SCRIPTS))
-        self.addCleanup(sys.path.remove, str(SCRIPTS))
-        import stories
         real = stories.git
         old = lambda repo, *args: (129, "") if args[0] == "merge-tree" else real(repo, *args)
         with mock.patch.object(stories, "git", old):
             found = stories.Clone(self.repo).warnings("DEMO-3")
         self.assertEqual(["not checked"], [w["kind"] for w in found])
+
+    def test_two_ledgers_that_name_each_other_dont_hang(self):
+        self.three()
+        path = self.repo / ".claude" / "story" / "DEMO-1" / "ledger.json"
+        data = self.saved("DEMO-1")
+        data["base"] = {**self.saved("DEMO-2")["base"], "story": "DEMO-2", "ref": NOTICE}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(["DEMO-1", "DEMO-2"], stories.Clone(self.repo).below("DEMO-2"))
+        self.assertEqual([("DEMO-3", 0), ("DEMO-1", 0), ("DEMO-2", 0)], [(s["key"], s["depth"]) for s in epic_status.epic(self.repo)["stories"]])
+
+    def test_a_long_list_of_files_is_cut(self):
+        self.assertEqual("a, b, c, d, e", stories.named(list("abcde")))
+        self.assertEqual("a, b, c, d, e and 2 more", stories.named(list("abcdefg")))
 
     def test_warnings_come_at_the_start_and_between_stages_only(self):
         self.story("DEMO-1", MOVE, "--from", "main", **{"src/Reports/List.cs": "b\n"})
@@ -413,6 +483,23 @@ class EpicView(Epic):
     def test_without_an_epic_every_story_here_is_listed(self):
         self.three()
         self.assertEqual(["DEMO-1", "DEMO-2", "DEMO-3"], [s["key"] for s in self.view()["stories"]])
+
+    def test_what_waits_on_the_developer_and_a_done_story_say_so(self):
+        self.story("DEMO-1", MOVE, "--from", "main")
+        self.ledger("step", "DEMO-1", "story-check")
+        self.assertEqual("Does it change the API?", self.view()["stories"][0]["next"])
+        self.ledger("stage", "DEMO-1", "done", "--decision", "merged")
+        self.assertEqual("the story is done", self.view()["stories"][0]["next"])
+
+    def test_a_story_nobody_placed_yet_is_listed_with_that(self):
+        self.story("DEMO-3", REPORT, "--epic", "DEMO-100")
+        self.assertEqual([], self.view()["stories"][0]["warnings"])
+        self.assertIn("nobody said where it starts", self.run_script("epic_status.py").stdout)
+
+    def test_stories_are_in_number_order(self):
+        for key in ("DEMO-10", "DEMO-9", "late-report"):
+            self.story(key, f"feature/{key}/x", "--from", "main")
+        self.assertEqual(["DEMO-9", "DEMO-10", "late-report"], [s["key"] for s in self.view()["stories"]])
 
     def test_a_merged_story_says_so(self):
         self.three()

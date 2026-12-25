@@ -31,7 +31,9 @@ def in_order(clone: Clone, keys: list[str]) -> list[tuple[str, int]]:
                 found += [(key, depth)] + under(key, depth + 1)
         return found
     keys = sorted(keys, key=natural)
-    return under(None, 0)
+    placed = under(None, 0)
+    left = [k for k in keys if k not in {key for key, _ in placed}]  # two that name each other: shown all the same
+    return placed + [(k, 0) for k in left]
 
 
 def what_next(now: dict) -> str:
@@ -54,7 +56,7 @@ def epic(repo: Path, wanted: str | None = None) -> dict:
                         "starts_from": base.get("ref"), "on": base.get("story"), "branch": data.get("branch"),
                         "stage": data["stage"], "risk": data["risk"], "merged": merged,
                         "tasks": f"{states.count('done')} of {len(states)}" if states else None,
-                        "next": "merged" if merged else what_next(next_step(clone.homes[key], key, warn=False)),
+                        "next": "merged" if merged else what_next(next_step(clone.homes[key], key, warn=False)),  # no-mutate: the warnings below are the same ones, read once
                         "warnings": clone.warnings(key)})
     return {"epic": wanted, "stories": stories}
 

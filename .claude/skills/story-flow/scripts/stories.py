@@ -34,7 +34,7 @@ class Clone:
         self.here = current_branch(repo)
         self.refs: dict[str, str] = {}
         for line in git(repo, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes")[1].splitlines():
-            sha, name = line.split(" ", 1)
+            sha, name = line.split()
             self.refs[re.sub(r"^refs/(heads|remotes)/", "", name)] = sha
         self.folders: dict[str, Path] = {}  # branch: the folder it is checked out in
         roots = [repo]
@@ -74,7 +74,7 @@ class Clone:
 
     def ahead(self, since: str, tip: str) -> int:
         """The commits in `tip` that `since` doesn't have."""
-        return int(git(self.repo, "rev-list", "--count", f"{since}..{tip}")[1].strip() or 0)
+        return int(git(self.repo, "rev-list", "--count", f"{since}..{tip}")[1])
 
     def trunks(self, data: dict) -> list[str]:
         """The branches a story can go into: the one it says, then the usual names."""
@@ -82,10 +82,13 @@ class Clone:
         names = ([base["ref"]] if base.get("kind") == "trunk" else []) + list(BASES)
         return [n for n in dict.fromkeys(names) if n != data.get("branch") and self.sha(n)]
 
+    def trunk(self, data: dict) -> str | None:
+        return next(iter(self.trunks(data)), None)
+
     def tip(self, data: dict) -> str:
         """The story's last commit: its own branch's, whatever is checked out here."""
         branch = data.get("branch")
-        return self.refs[branch] if branch in self.refs and branch not in BASES else self.sha("HEAD") or "HEAD"
+        return self.refs[branch] if branch in self.refs and branch not in BASES else self.sha("HEAD")
 
     def away(self, data: dict) -> bool:
         """Is another branch checked out here than the story's own?"""
@@ -102,11 +105,9 @@ class Clone:
         if not base:
             return None
         tip = self.tip(data)
-        near = {base["commit"]} | {self.meets(self.sha(n), tip) for n in self.trunks(data)}
-        if base["kind"] == "story" and self.sha(base["ref"]):
-            near.add(self.meets(self.sha(base["ref"]), tip))
-        held = [c for c in near if c and self.holds(tip, c)]
-        return min(held, key=lambda c: (self.ahead(c, tip), c)) if held else None
+        places = {base["commit"], self.sha(base["ref"]), *(self.sha(n) for n in self.trunks(data))}
+        near = {self.meets(place, tip) for place in places if place} - {None}
+        return min(near, key=lambda c: (self.ahead(c, tip), c), default=None)
 
     def files(self, data: dict) -> list[str]:
         """The files the story changed, uncommitted ones included where it is checked out."""
@@ -133,7 +134,7 @@ class Clone:
             if self.holds(trunk, tip):
                 return True
             code, out = git(self.repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", trunk, tip)
-            if code == 0 and out.split()[:1] == [git(self.repo, "rev-parse", f"{trunk}^{{tree}}")[1].strip()]:
+            if code == 0 and out.strip() == git(self.repo, "rev-parse", f"{trunk}^{{tree}}")[1].strip():
                 return True  # squashed: merging it would change nothing
         return False
 
@@ -148,22 +149,22 @@ class Clone:
         """A guess for the question: the nearest of the usual branches and the other open stories."""
         data = self.stories[key]
         tip = self.tip(data)
-        found = [(self.ahead(meet, tip), order, name) for order, name in enumerate(self.trunks(data)[:1])
-                 if (meet := self.meets(self.sha(name), tip))]
+        trunk = self.trunk(data)
+        near = [(trunk, self.sha(trunk))] if trunk else []
         for other, theirs in self.stories.items():
             branch = theirs.get("branch")
             if other == key or branch not in self.refs or branch in BASES or key in self.below(other):
                 continue
-            if (meet := self.meets(self.refs[branch], tip)) and not self.merged(theirs):
-                found.append((self.ahead(meet, tip), 1, f"{branch} ({other})"))
-        return min(found)[2] if found else None
+            near.append((f"{branch} ({other})", self.refs[branch]))
+        found = [(self.ahead(meet, tip), name) for name, sha in near if (meet := self.meets(sha, tip))]
+        return min(found, key=lambda f: f[0])[1] if found else None  # the first of equals: the trunk
 
     def warnings(self, key: str) -> list[dict]:
         data = self.stories[key]
         base = data.get("base")
         if not base or data.get("branch") not in self.refs or self.merged(data):
             return []
-        tip, mine, on = self.tip(data), None, self.below(key)
+        tip, mine, on = self.tip(data), self.files(data), self.below(key)
         found, unchecked = [], False
         under = self.stories.get(base.get("story"))
         waiting = base["kind"] == "story" and self.sha(base["ref"]) and not (under and self.merged(under))
@@ -175,29 +176,29 @@ class Clone:
                                      "this story doesn't have: it changed after this one began. Take them in and run the tests "
                                      "again before this story passes" + (f"; it conflicts in {named(files)}" if files else "")))
         else:
-            for trunk in self.trunks(data)[:1]:
+            trunk = self.trunk(data)
+            if trunk:
                 files = self.conflicts(tip, self.sha(trunk))
-                unchecked |= files is None
+                unchecked = files is None
                 if files:
                     found.append(warning("conflict", None, files, f"this branch and {trunk} conflict in {named(files)}: "
                                          "resolve it here before the merge"))
-        told: dict[str, set] = {}
-        for other in sorted(self.stories, key=lambda k: (len(self.below(k)), natural(k))):
+        for other in sorted(self.stories, key=natural):
             theirs = self.stories[other]
             if other == key or other in on or key in self.below(other) or not theirs.get("base") \
                     or theirs.get("branch") not in self.refs or self.merged(theirs):
                 continue
             files = self.conflicts(tip, self.tip(theirs))
             unchecked |= files is None
-            already = set().union(*(told.get(k, set()) for k in self.below(other)))
-            files = [f for f in files or [] if f not in already]  # a conflict with the story below it, said once
-            told[other] = set(files)
+            changed = self.files(theirs)
+            for its, side in ((mine, data), (changed, theirs)):
+                if side["base"]["kind"] == "story":  # a file only the story below changed is that story's to say
+                    files = [f for f in files or [] if f in its]
             if files:
                 found.append(warning("conflict", other, files, f"this branch and {other} ({theirs['branch']}) conflict in "
                                      f"{named(files)}: the second to merge has to resolve it"))
                 continue
-            mine = self.files(data) if mine is None else mine
-            shared = [f for f in self.files(theirs) if f in mine and f not in already]
+            shared = [f for f in changed if f in mine]
             if shared:
                 found.append(warning("same files", other, shared, f"this story and {other} sit side by side and both change "
                                      f"{named(shared)}: they aren't independent. Put one on top of the other, or agree which "
@@ -217,7 +218,8 @@ def named(files: list[str]) -> str:
 
 def natural(key: str) -> tuple:
     """PROJ-9 before PROJ-10."""
-    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", key) if p)
+    number = re.search(r"\d+$", key)
+    return (key[:number.start()], int(number[0])) if number else (key,)
 
 
 def current_branch(repo: Path) -> str | None:
@@ -238,7 +240,10 @@ def starting_point(repo: Path, key: str, ref: str | None, on: str | None, branch
     if ref:
         if not clone.sha(ref):
             raise ValueError(f"no branch or commit {ref} here")
-        return {"kind": "trunk", "ref": ref, "story": None, "commit": clone.meets(clone.sha(ref), head) or clone.sha(ref)}
+        meet = clone.meets(clone.sha(ref), head)
+        if not meet:
+            raise ValueError(f"this branch shares no commit with {ref}")
+        return {"kind": "trunk", "ref": ref, "story": None, "commit": meet}
     if on == key:
         raise ValueError(f"{key} can't start from itself")
     other = clone.stories.get(on)

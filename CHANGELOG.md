@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.153 — stories that depend on each other
+- A story's first question is now where it starts: the branch it goes into, or another story's branch. The answer is
+  kept in the ledger (`ledger.py base KEY --from origin/main | --on PROJ-122`). A story already in progress isn't asked.
+- The risk floor, the tech note check and the reviewers read the change from that point, so a story on top of another is
+  no longer judged on the one below it. A story whose branch isn't checked out is read from its own branch.
+- `next_step.py` warns at the start and before each question between stages: a conflict with another open story or the
+  branch it goes into, two side-by-side stories changing the same files, a story below that changed since.
+- `epic_status.py --epic PROJ-100` shows an epic's stories in order, each with its start, stage, next step and warnings.
+
 ## 0.3.152 — what a story cost and how long it took
 - `session_report.py` shows a line for each story a session worked on: its cost, its working and waiting time, output
   tokens and answers, subagents included. `--story PROJ-123` adds up every session that worked on one.

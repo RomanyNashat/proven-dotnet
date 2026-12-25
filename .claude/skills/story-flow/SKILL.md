@@ -23,7 +23,7 @@ python $S/next_step.py PROJ-123                                           # what
 
 | Stage | What runs | Then the developer decides |
 |---|---|---|
-| prepare | `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
+| prepare | where the story starts (asked once); `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
 | build | `planner` splits it into tasks; for each in turn: `tdd-guide`, then `qa-engineer`'s verdict on it | every task passed QA: review? |
 | review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent verifies each finding; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
 
@@ -33,6 +33,9 @@ working at once make choices the others don't know about.
 ## Recording
 
 ```bash
+python $S/ledger.py base PROJ-123 --from origin/main             # the branch it goes into: it can ship on its own
+python $S/ledger.py base PROJ-124 --on PROJ-123                  # or on top of another story's branch
+python $S/ledger.py epic PROJ-123 PROJ-100
 python $S/ledger.py step PROJ-123 story-check                    # a step of this stage done
 python $S/ledger.py question PROJ-123 add "Do guardians get the notice?"
 python $S/ledger.py question PROJ-123 answer Q1 --answer "yes, both"
@@ -58,6 +61,19 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
   half-done work and a red test. A repo with its own pre-commit hook or a `core.hooksPath` gets none, and
   is told; a mark older than three hours no longer stops a commit; `git commit --no-verify` always gets past.
 
+- **A story says where it starts, once.** The first question is the branch it goes into (`--from`) or another
+  story's branch (`--on`; its key and commit are kept). Stories of an epic can sit side by side or on top of
+  each other: the developer picks for each. From then on the change is read from that point, not from the main
+  branch: the risk, the tech note check, and `since` in `next_step.py --json`, which goes to the reviewers
+  (`change_diff.py --base`), `qa-scan` and `scope_check.py --since`. So a story isn't judged on the one below
+  it, and taking in the story below or the main branch doesn't count as its change.
+- **The other open stories are checked at the start and before each question between stages:** a conflict with
+  the branch it goes into or with another story here (`git merge-tree`, nothing is merged), the same files in
+  two stories that sit side by side, and a story below that changed after this one began. The question to the
+  developer carries what was found: put it to them as it is, and don't merge or rebase for them. Only the
+  branches in this clone are seen, so `git fetch` first when someone else pushes to them.
+- **An epic at a glance:** `epic_status.py --epic PROJ-100` lists its stories in order, each with its start,
+  stage, next step and warnings. It is gathered on each run and kept nowhere.
 - **The task list is the ledger's view.** `next_step.py PROJ-123 --todos` prints the list to show: the whole
   path from the first step (story check, each open question, the failing tests, the developer's go, the
   planner's split, then each task with its criteria, the review and the verdict), exactly one item in

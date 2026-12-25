@@ -16,7 +16,8 @@ branch, a merge request or "my changes"), it reviews **the change**, and everyth
 mode:
 
 1. **Get the change, read-only.** The base is the branch the change merges into (`origin/main` unless the
-   developer names another). This includes uncommitted work and new files not added to git yet, writes
+   developer names another; for a story with a ledger, the `since` commit `next_step.py KEY --json` gives, so a
+   story on top of another is reviewed without the one below). This includes uncommitted work and new files not added to git yet, writes
    UTF-8, and works in PowerShell and bash:
    ```
    python ~/.claude/skills/test-coverage/scripts/change_diff.py --base origin/main --out change.diff
