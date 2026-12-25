@@ -60,7 +60,7 @@ def lines_of(repo: Path, since: str | None, tip: str | None = None) -> dict[str,
     start = meet.strip() if code == 0 else since
     out: dict[str, dict[str, list[str]]] = {}
     old = path = None
-    in_hunk = False
+    in_hunk = False  # no-mutate: a diff starts with its own header, which sets it
     for line in git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", start, *([tip] if tip else []))[1].splitlines():
         if line.startswith("diff --git "):
             in_hunk = False

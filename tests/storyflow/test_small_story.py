@@ -375,6 +375,25 @@ class EveryStoryHasItsOwnCase(Small):
         self.write(**{LIST: text(100)})
         self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
         self.assertIn("it changes 101 production lines", self.asked(**{LIST: text(101)}))
+        self.ledger("size", "DEMO-1", "small", "--decision", "still names")
+        self.write(**{LIST: text(200)})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        self.assertIn("it changes 201 production lines", self.asked(**{LIST: text(201)}))
+
+    def test_the_lines_are_the_branchs_own_whatever_they_look_like(self):
+        self.commit("two", **{"src/Gone.cs": "gone\n", "src/Kept.cs": "-- a/old\nkeep\n"})
+        self.git("switch", "-q", "-c", MOVE)
+        (self.repo / "src" / "Gone.cs").unlink()
+        self.commit("work", **{"src/Kept.cs": "++ b/new\nkeep\n"})
+        self.git("switch", "-q", "main")
+        self.commit("main moved on", **{LIST: "".join(f"{i}\n" for i in range(60))})
+        self.git("switch", "-q", MOVE)
+        mine = {"src/Gone.cs": {"added": [], "removed": ["gone"]}, "src/Kept.cs": {"added": ["++ b/new"], "removed": ["-- a/old"]}}
+        self.assertEqual(mine, small_story.lines_of(self.repo, "main"))
+        self.assertEqual(mine, small_story.lines_of(self.repo, "main", MOVE))
+        self.write(**{"src/New.cs": "n\n"})
+        self.assertEqual({**mine, "src/New.cs": {"added": ["n"], "removed": []}}, small_story.lines_of(self.repo, "main"))
+        self.assertEqual({}, small_story.lines_of(self.repo, None))
 
     def test_a_changed_line_counts_once(self):
         self.commit("list", **{LIST: "".join(f"old {i}\n" for i in range(40))})
