@@ -74,6 +74,7 @@ class ThePath(Small):
         self.git("switch", "-q", "-c", MOVE)
         self.ledger("start", "DEMO-1", "--title", "x", "--touches", LIST)
         self.assertIn("Where does DEMO-1 start from", self.next("DEMO-1")["question"])
+        self.assertEqual(("in_progress", "pending"), (self.item("start from"), self.item("short path")))
         self.ledger("base", "DEMO-1", "--from", "main")
         self.assertIn("looks small", self.next("DEMO-1")["question"])
 
