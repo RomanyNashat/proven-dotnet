@@ -3,6 +3,14 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.156 — a review finding blocks only with a case somebody ran
+- Each Critical and Warning from the reviewers names its case: the input or the state, what the code does, what it
+  should do. The fresh agent runs it in a scratch copy and writes what it saw.
+- `review_verdict.py` counts a blocker or a should only when its case was run and holds. One with no case, or one not
+  run, doesn't block, and the verdict, the "Open the MR?" question and the MR text say so. A case that doesn't happen
+  drops its finding.
+- `/full-review` runs the cases too, and puts what it couldn't show under "Not proven".
+
 ## 0.3.155 — the short path asks about more than risky words
 - A small story that touches an API contract or an endpoint, configuration, messaging, or adds a package, or changes more
   than 50 production lines, is now put to the developer with the reason, and they pick the short path or the full flow.

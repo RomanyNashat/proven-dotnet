@@ -187,7 +187,9 @@ def review(data: dict, done: list[str], repo: Path | None = None, base: str | No
         return step("run", "the reviewers read the change side by side, with the rulings and the tech note in "
                     f"`ledger.py show`{drift}{read}", missing, parallel=len(missing) > 1)
     if "verify-findings" not in done:
-        return step("run", "a fresh agent that didn't write the findings checks each one before it's reported",
+        return step("run", "a fresh agent that didn't write the findings runs each finding's case before it's reported: a throwaway test or "
+                    "a command in a scratch copy of the repo, never in this tree, or a read of the line when nothing can be run; it writes "
+                    "`case` and `ran` for each in .qa/findings.json (review_verdict.py says the shape), and without them a finding doesn't block",
                     ["verify-findings"])
     if "qa-scan" not in done:
         return step("run", "criteria and edges proven by tests, mutation on the changed lines"
@@ -198,8 +200,9 @@ def review(data: dict, done: list[str], repo: Path | None = None, base: str | No
                     f"`review_verdict.py --qa qa.json --findings findings.json --record {data['key']}`", ["review-verdict"])
     verdict = verdicts[-1]
     if verdict["verdict"] == "READY":
+        left = [part for part in verdict["evidence"].split("; ") if part.startswith("not counted: ")]
         return step("ask", verdict["evidence"], question="READY: every criterion has a test that can fail and no "
-                    "finding blocks it. Open the MR? (the developer commits and opens it; its description takes "
+                    "finding blocks it" + "".join(f"; {part}" for part in left) + ". Open the MR? (the developer commits and opens it; its description takes "
                     f"`ledger.py mr-notes {data['key']}`)")
     if verdict["verdict"] == "NEEDS WORK":
         return step("ask", verdict["evidence"], question=f"NEEDS WORK on {', '.join(verdict['tasks']) or 'the code'}: "

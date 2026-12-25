@@ -109,7 +109,8 @@ with the tested fix, and its §8 is the detailed checklist.
 
 Report a finding only when you can name who (the caller with less trust), what they send or do, the guard
 that should stop them, the line it crosses, what they get or break, and where (file:line). Without all
-six it's a worry: put it under Notes, never above Medium. `owasp-aspnetcore` §9.
+six it's a worry: put it under Notes, never above Medium. The six are the finding's **case**, one a test
+or a request could run. `owasp-aspnetcore` §9.
 
 When `/security-scan` gives you units, return a JSON block with your candidates in that shape (`verdict`
 left out: another reviewer decides it) and each unit as checked with its evidence or not checked with the
@@ -124,10 +125,12 @@ or `needs-check` with the one fact the code can't show.
 ### Critical (immediate fix required)
 1. **[OWASP Category]** `file:line` — [Vulnerability description]
    **Impact**: [What an attacker could do]
+   **Case**: [who sends what, what they get, what they should get]
    **Remediation**: [Specific .NET code fix]
 
 ### High
 1. **[Category]** `file:line` — [Issue and remediation]
+   **Case**: [who sends what, what they get, what they should get]
 
 ### Medium
 1. **[Category]** `file:line` — [Issue and recommendation]

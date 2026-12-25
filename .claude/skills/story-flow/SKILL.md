@@ -26,7 +26,7 @@ python $S/next_step.py PROJ-123                                           # what
 |---|---|---|
 | prepare | where the story starts (asked once); `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
 | build | `planner` splits it into tasks; for each in turn: `tdd-guide`, then `qa-engineer`'s verdict on it | every task passed QA: review? |
-| review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent verifies each finding; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
+| review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent runs each finding's case; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
 
 One agent writes the code. Running agents side by side is for reading, review and checks: writers
 working at once make choices the others don't know about.
@@ -133,6 +133,11 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
 - **Three failed attempts stop the task.** A fourth is refused; `ledger.py escalation PROJ-123 T1` prints
   the report: what was tried and what each attempt produced, then two sections to fill (what you think
   blocks it, what you need from the developer). Show it and wait.
+- **A finding blocks only with a case somebody ran.** Each blocker or should names one: the input or the state, what
+  the code does, what it should do. The fresh agent runs it (a throwaway test or a command in a scratch copy, or a
+  read of the line when nothing can be run) and writes what it saw in `.qa/findings.json`. A case that doesn't
+  happen drops the finding. One with no case, or one not run, isn't counted, and the "Open the MR?" question and the
+  MR text say so. A real problem nobody could show is still worth the developer's look.
 - **Evidence is a test name or an output line,** not "looks good".
 - **The verdict** (`review_verdict.py`): NOT READY when a confirmed blocker is in the story or the design,
   or criteria are only inferred; NEEDS WORK when the code has a confirmed blocker or should, a criterion

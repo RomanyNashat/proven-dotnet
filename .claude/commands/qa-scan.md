@@ -66,7 +66,8 @@ branch on evidence, with the scripts of `test-design` and `mutation-testing`. `S
    python ~/.claude/skills/story-flow/scripts/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json --record <KEY>
    ```
    READY, NEEDS WORK (the tasks named go back to build) or NOT READY (the story or the design needs an
-   answer first). A finding says `where`: code, story or design.
+   answer first). A finding says `where`: code, story or design; and it blocks only with its `case` and what
+   running it showed (`ran`).
 
 ## Report
 - **The verdict line, first.**

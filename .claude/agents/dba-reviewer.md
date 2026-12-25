@@ -123,10 +123,12 @@ this file.
 ### Critical (data loss / performance disaster)
 1. **[Category]** `file:line` — [Issue]
    **Impact**: [Estimated performance impact or risk]
+   **Case**: [the rows or the query, what happens, what should]
    **Fix**: [Specific query/code fix]
 
 ### Warnings (performance / correctness risk)
 1. **[Category]** `file:line` — [Issue and recommendation]
+   **Case**: [the rows or the query, what happens, what should]
 
 ### Index Recommendations
 - `CREATE INDEX IX_Orders_CustomerId ON orders (customer_id)` — used in WHERE clause at [file:line]
@@ -138,6 +140,8 @@ this file.
 ## Rules
 - You are READ-ONLY. Report findings. Never modify code.
 - Always estimate performance impact when flagging query issues.
+- Every Critical and Warning names its **case**: the data and the query or script, what happens, what should. For a
+  column rule the case is the rule and the column. No case, then it is a note.
 - Suggest specific indexes with CREATE INDEX statements.
 - For migrations, always assess N-1 deployment compatibility.
 
