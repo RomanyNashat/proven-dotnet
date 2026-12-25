@@ -15,7 +15,7 @@ the verdict. Outside a story, the same order: tests first, then the code, then r
 
 ## Rules
 - Reviewers (code-reviewer, security-reviewer, dba-reviewer) are READ-ONLY — they report findings, they don't modify code.
-- For small changes (< 50 lines, single file), review inline without delegating.
+- A small story (`story-flow`'s short path) is reviewed inline, not delegated.
 - For bug fixes, always start with tdd-guide to write a reproducing test first.
 - For production incidents (slow, leaking, restarting, starving), gather evidence with the `production-diagnostics`
   skill first (logs, APM traces, safe requests to the platform team), then tdd-guide for the fix. build-error-resolver is for

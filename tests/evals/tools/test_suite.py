@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import suite  # noqa: E402
+from test_loaded import record  # noqa: E402
 
 TRX = """<?xml version="1.0" encoding="utf-8"?>
 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>{rows}</Results></TestRun>"""
@@ -40,17 +41,20 @@ class Workspace:
         rows = "".join(ROW.format(key=k, outcome="Passed" if ok else "Failed") for k, ok in outcomes.items())
         (d / "main.trx").write_text(TRX.format(rows=rows))
 
-    def kept(self, fx, n, use=None, stderr=""):
+    def kept(self, fx, n, use=None, stderr="", loaded=True):
         d = self.runs / f"suite-{fx}-{n}"
         d.mkdir(parents=True)
         (d / "usage.json").write_text(json.dumps(use) if use is not None else "")
         (d / "stderr.txt").write_text(stderr)
+        if loaded:
+            (d / "loaded.json").write_text(json.dumps(record() if loaded is True else loaded))
 
 
 class SuitePlan(unittest.TestCase):
-    def test_plan_every_fixture_times_runs(self):
-        self.assertEqual(suite.plan(SUITE), [{"fixture": "fx-a", "n": 1}, {"fixture": "fx-a", "n": 2},
-                                             {"fixture": "fx-b", "n": 1}, {"fixture": "fx-b", "n": 2}])
+    def test_plan_takes_the_fixtures_in_turn(self):
+        # One round of every fixture, then the next: a slow or limited hour doesn't land on one fixture alone
+        self.assertEqual(suite.plan(SUITE), [{"fixture": "fx-a", "n": 1}, {"fixture": "fx-b", "n": 1},
+                                             {"fixture": "fx-a", "n": 2}, {"fixture": "fx-b", "n": 2}])
 
     def test_plan_runs_override_for_a_plumbing_check(self):
         self.assertEqual(len(suite.plan(SUITE, "1")), 2)
@@ -93,6 +97,42 @@ class SuiteCollect(unittest.TestCase):
         scores = self.collect()["fixtures"]["fx-b"]["scores"]["arms"]["with-proven"]
         self.assertEqual((scores["runs"], scores["built"], scores["passes"]["R1"]), (1, 0, 0))
 
+    def test_story_a_run_that_cant_prove_its_isolation_is_refused_not_scored(self):
+        # Given three good-looking runs: one isolated, one with auto memory on, one that kept no record
+        good = {"K01": True, "K02": True, "R1": True}
+        for n, proof in ((1, True), (2, record(memory="./home/.claude/projects/x/memory/")), (3, None)):
+            self.ws.kept("fx-a", n, usage(40, 9.5, 20000), loaded=proof)
+            self.ws.graded("fx-a", f"with-proven-{n}", True, good)
+        result = self.collect()
+        fx = result["fixtures"]["fx-a"]
+        # Then only the first is scored, and the report fails and says why for each of the others
+        self.assertEqual(1, fx["scores"]["arms"]["with-proven"]["runs"])
+        self.assertEqual([[], ["not-isolated"], ["not-isolated"]], [fx["runs"][n]["tags"] for n in "123"])
+        text, failures = suite.report(result)
+        self.assertEqual(2, len(failures), failures)
+        self.assertIn("fx-a run 2: auto memory was on", text)
+        self.assertIn("fx-a run 3: no record", text)
+        self.assertNotIn("commit this result as the suite's baseline", text)
+        # And it can't set a noise floor
+        self.assertTrue(any("fx-a run 2" in r for r in suite.noise(result, result)[1]))
+
+    def test_collect_keeps_what_each_run_loaded(self):
+        self.ws.kept("fx-a", 1, usage(40, 9.5, 20000))
+        kept = self.collect()["fixtures"]["fx-a"]["runs"]["1"]["loaded"]
+        self.assertEqual(("2.1.336", "claude-opus-5-5", 2, False),
+                         (kept["version"], kept["model"], kept["instructions"], kept["memory"]))
+
+    def test_story_a_result_from_before_the_record_is_not_taken_as_isolated(self):
+        self.ws.kept("fx-a", 1, usage(40, 9.5, 20000))
+        old = self.collect()
+        del old["fixtures"]["fx-a"]["runs"]["1"]["isolation"]
+        self.assertTrue(suite.report(old)[1])
+
+    def test_the_workflows_keep_the_record_the_grader_reads(self):
+        for name in ("eval-suite.yml", "live-evals.yml"):
+            text = (suite.EVALS.parents[1] / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertRegex(text, r"for f in [^\n]*\bloaded\.json\b", name)
+
     def test_collect_build_failure_tagged(self):
         self.ws.kept("fx-a", 1, usage(10, 1.0, 10))
         self.ws.graded("fx-a", "with-proven-1", False, {})
@@ -102,6 +142,86 @@ class SuiteCollect(unittest.TestCase):
         self.ws.graded("fx-a", "reference", True, {"K01": True, "K02": False, "R1": True})
         problems = self.collect()["fixtures"]["fx-a"]["fixture_problems"]
         self.assertTrue(any("reference K02" in p for p in problems), problems)
+
+
+def write(root, files, encoding="utf-8"):
+    for name, text in files.items():
+        path = pathlib.Path(root) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode(encoding))
+
+
+class ProductionLines(unittest.TestCase):
+    """How much production code a run left, beside whether it did the job. A number to read, never a gate."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ws = Workspace(self.tmp.name)
+        write(self.ws.evals / "fx-a" / "Svc", {"Svc/Svc.csproj": "<Project/>", "Svc/Desk.cs": "class Desk\n{\n}\n"})
+
+    def count(self, files, **kw):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, files, **kw)
+            return suite.production_lines(pathlib.Path(tmp))
+
+    def run_that_left(self, n, files):
+        self.ws.kept("fx-a", n, usage(40, 9.5, 20000))
+        self.ws.graded("fx-a", f"with-proven-{n}", True, {"K01": True, "K02": True, "R1": True})
+        if files:
+            write(self.ws.runs / f"suite-fx-a-{n}" / "Svc", files)
+
+    def test_story_two_runs_that_both_fixed_it_show_how_much_code_each_wrote(self):
+        # Given a three-line service, and two runs that both fixed everything: one in 4 lines, one in 9, each with tests
+        tests = {"Svc.Tests/Svc.Tests.csproj": '<PackageReference Include="xunit" />', "Svc.Tests/DeskTests.cs": "a\n" * 50}
+        self.run_that_left(1, {"Svc/Desk.cs": "class Desk\n{\nint a;\n}\n", **tests})
+        self.run_that_left(2, {"Svc/Desk.cs": "class Desk\n{\n}\n", "Svc/Extra.cs": "x\n" * 6, **tests})
+        # When the suite reports
+        result = suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals)
+        text, failures = suite.report(result)
+        # Then each run's number and its change from the original stand beside its verdict, and nothing fails on it
+        self.assertIn("| fx-a | 1 | clean | - | 4 (+1) |", text)
+        self.assertIn("| fx-a | 2 | clean | - | 9 (+6) |", text)
+        self.assertIn("isn't a pass or a fail", text)
+        self.assertEqual([], failures)
+
+    def test_story_more_code_than_the_baseline_is_not_worse(self):
+        self.run_that_left(1, {"Svc/Desk.cs": "x\n" * 3})
+        before = suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals)
+        write(self.ws.runs / "suite-fx-a-1" / "Svc", {"Svc/Desk.cs": "x\n" * 500})
+        after = suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals)
+        self.assertEqual([], suite.report(after, before)[1])
+
+    def test_a_run_that_left_nothing_or_an_old_result_shows_no_number(self):
+        self.ws.kept("fx-a", 1, usage(3, 0.4, 100))
+        result = suite.collect(SUITE, self.ws.runs, self.ws.results, evals=self.ws.evals)
+        self.assertIsNone(result["fixtures"]["fx-a"]["runs"]["1"]["production_lines"])
+        self.assertIn("| fx-a | 1 | left-nothing | - | ? |", suite.report(result)[0])
+        del result["fixtures"]["fx-a"]["runs"]["1"]["production_lines"], result["fixtures"]["fx-a"]["production_lines"]
+        self.assertIn("| fx-a | 1 | left-nothing | - | ? |", suite.report(result)[0])
+
+    def test_only_code_is_counted(self):
+        code = ("// a note\n\n/// <summary>doc</summary>\nclass A // why\n{\n    /* two\n       lines */\n"
+                "    string url = \"http://x\"; /* a */ int b;\n    string s = \"/* not a comment\";\n    char c = '\"'; // \"\n}\n")
+        for text in (code, code.replace("\n", "\r\n"), "\ufeff" + code):
+            with self.subTest(text=text[:12]):
+                self.assertEqual(6, self.count({"A.cs": text}))
+        self.assertEqual(4, self.count({"A.cs": 'var sql = """\n    -- // kept\n\n    select 1 /* kept */\n    """;\n'}))
+        self.assertEqual(2, self.count({"A.cs": 'var p = @"C:\\x\\"; // gone\nvar q = $@"a""//b"; // gone\n'}))
+
+    def test_tests_generated_code_and_build_output_are_left_out(self):
+        self.assertEqual(1, self.count({
+            "App/App.csproj": "<Project/>", "App/A.cs": "a\n", "App/obj/Debug/App.AssemblyInfo.cs": "a\n", "App/bin/x.cs": "a\n",
+            "App/Migrations/Snapshot.Designer.cs": "a\n", "App/Regex.g.cs": "a\n", "App/ATests.cs": "a\n",
+            "tests/Helper.cs": "a\n", "App.IntegrationTests/Fixture.cs": "a\n", "README.md": "a\n",
+            # A test project under a name that doesn't say so
+            "Checks/Checks.csproj": '<PackageReference Include="Microsoft.NET.Test.Sdk" />', "Checks/Deep/Fake.cs": "a\n"}))
+
+    def test_production_code_with_test_in_a_name_is_counted(self):
+        self.assertEqual(3, self.count({"App/LabTest.cs": "a\n", "App/TestResults/Reader.cs": "a\n", "App.Contest/B.cs": "a\n"}))
+
+    def test_arabic_text_in_another_encoding_doesnt_stop_the_report(self):
+        self.assertEqual(1, self.count({"A.cs": 'var a = "موعد"; // تعليق\n// تعليق\n'}, encoding="cp1256"))
 
 
 class SuiteReport(unittest.TestCase):

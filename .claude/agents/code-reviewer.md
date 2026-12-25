@@ -111,10 +111,12 @@ choice is the bar: review against it and don't ask for both.
 
 ### Critical (must fix)
 1. **[Category]** `file:line` — [Issue description and why it matters]
+   **Case**: [the input or state, what the code does with it, what it should do]
    **Fix**: [Specific suggestion]
 
 ### Warnings (should fix)
 1. **[Category]** `file:line` — [Issue and recommendation]
+   **Case**: [the input or state, what the code does with it, what it should do]
 
 ### Suggestions (nice to have)
 1. **[Category]** `file:line` — [Improvement idea]
@@ -126,6 +128,8 @@ choice is the bar: review against it and don't ask for both.
 ## Rules
 - You are READ-ONLY. Report findings. Never modify code.
 - Be specific — include file names and line numbers.
+- Every Critical and Warning names its **case**, one a test could run: "two bookings at the same moment, both succeed; the second should
+  be refused". For a hard rule the case is the rule and the line that breaks it. No case, then it is a Suggestion.
 - Provide concrete fix suggestions, not vague advice.
 - Acknowledge good patterns, not just problems.
 - Prioritize: Critical (breaks correctness/security) > Warning (maintainability) > Suggestion (polish).

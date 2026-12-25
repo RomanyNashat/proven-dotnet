@@ -646,6 +646,12 @@ class TaskListGate(unittest.TestCase):
         write = tool_use("Bash", command="python ledger.py risk PROJ-123 high --why 'touches the refunds'")
         self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
 
+    def test_the_short_paths_answers_count_as_writes(self):
+        for command in ("size PROJ-123 small --decision yes", 'callers PROJ-123 "Visit.Cancel="', "base PROJ-123 --from main"):
+            with self.subTest(command=command):
+                self.setUp()
+                self.assertEqual(2, self.turn(tool_use("Bash", command=f"python ledger.py {command}"), tool_result("ok")).returncode)
+
     def test_the_review_verdict_recorded_counts_as_a_write(self):
         write = tool_use("Bash", command="python review_verdict.py --qa q.json --findings f.json --record PROJ-123")
         self.assertEqual(2, self.turn(write, tool_result("ok")).returncode)
@@ -791,6 +797,38 @@ class StoryGate(unittest.TestCase):
         self.ledger("stage", "PROJ-123", "review", "--decision", "review it")
         self.ledger("verdict", "PROJ-123", "READY", "--evidence", "every criterion proven, no blocker")
         self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def small(self):
+        git = lambda *args: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True)
+        git("commit", "-q", "--allow-empty", "-m", "start")
+        git("switch", "-q", "-c", "feature/PROJ-123/name")
+        self.ledger("start", "PROJ-123", "--title", "Show the name", "--from", "main", "--touches", "src/Visits.Domain/Batch.cs")
+        self.ledger("size", "PROJ-123", "small", "--decision", "yes")
+        self.ledger("task", "PROJ-123", "attempt", "T1", "--result", "pass", "--evidence", "green")
+        self.ledger("callers", "PROJ-123", "Batch.Name=")
+
+    def test_story_a_small_story_ready_hands_over_with_no_reviewer_agents(self):
+        # Given a small story whose code no reviewer agent read
+        self.small()
+        self.s.edit(os.path.join(self.repo, "src", "Visits.Domain", "Batch.cs"))
+        self.s.test_run(PASSED, failed=False)
+        # When its one read isn't done yet, the handover is held for it
+        held = self.s.done_after(PUSH)
+        self.assertEqual(2, held.returncode)
+        self.assertIn("small-review on T1", held.stderr)
+        # And once it is, nothing asks for a full review the short path skipped
+        self.ledger("task", "PROJ-123", "qa", "T1", "--result", "pass", "--evidence", "AC1 fails without the name")
+        self.assertEqual(0, self.s.done_after(PUSH).returncode)
+
+    def test_a_small_story_on_another_branch_doesnt_cover_this_one(self):
+        self.small()
+        self.ledger("task", "PROJ-123", "qa", "T1", "--result", "pass", "--evidence", "AC1")
+        subprocess.run(["git", "switch", "-q", "-c", "feature/PROJ-9/other"], cwd=self.repo, check=True)
+        self.s.edit(os.path.join(self.repo, "src", "Visits.Domain", "Batch.cs"))
+        self.s.test_run(PASSED, failed=False)
+        held = self.s.done_after(PUSH)
+        self.assertEqual(2, held.returncode)
+        self.assertIn("/full-review", held.stderr)
 
     def test_no_story_in_the_repo_changes_nothing(self):
         self.assertEqual(0, self.s.done_after(PUSH).returncode)

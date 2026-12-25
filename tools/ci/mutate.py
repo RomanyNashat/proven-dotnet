@@ -6,6 +6,7 @@ any test fails. A change no test notices is a survivor: a line the tests don't r
     python tools/ci/mutate.py --changed origin/main      # mutants on the lines this branch changed; fails on a survivor
     python tools/ci/mutate.py --all --jobs 4             # every gate, a report (the weekly run)
     python tools/ci/mutate.py --all --only ledger.py     # one script
+    python tools/ci/mutate.py --changed REF --shard 2/3  # a third of them, so CI runs them side by side
 
 We ask services to prove their tests can fail (mutation-testing, Stryker.NET); this holds our own gates to
 the same bar. Each mutant runs in its own copy of the repo, because the tests run the scripts as
@@ -31,9 +32,13 @@ STORY = ".claude/skills/story-flow/scripts"
 # Each gate and its tests, as `unittest discover` folders and file patterns (the test files import their
 # neighbours, so they run the way CI runs them).
 TARGETS = {
-    f"{STORY}/ledger.py": [("tests/storyflow", "test_*.py")],
-    f"{STORY}/next_step.py": [("tests/storyflow", "test_*.py")],
-    f"{STORY}/risk_floor.py": [("tests/storyflow", "test_risk_floor.py")],
+    # The tests of the newest lines first: the first to fail ends the run.
+    f"{STORY}/ledger.py": [("tests/storyflow", "test_small_story.py"), ("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
+    f"{STORY}/next_step.py": [("tests/storyflow", "test_small_story.py"), ("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
+    f"{STORY}/risk_floor.py": [("tests/storyflow", "test_risk_floor.py"), ("tests/storyflow", "test_starting_point.py")],
+    f"{STORY}/stories.py": [("tests/storyflow", "test_starting_point.py")],
+    f"{STORY}/small_story.py": [("tests/storyflow", "test_small_story.py")],
+    f"{STORY}/epic_status.py": [("tests/storyflow", "test_starting_point.py")],
     f"{STORY}/commit_guard.py": [("tests/storyflow", "test_commit_guard.py"), ("tests/storyflow", "test_agents_at_work.py")],
     f"{STORY}/review_verdict.py": [("tests/storyflow", "test_review_verdict.py")],
     ".claude/hooks/tdd-gate.py": [("tests/hooks", "test_tdd_gate.py"), ("tests/storyflow", "test_agents_at_work.py")],
@@ -168,12 +173,21 @@ def run_tests(copy: Path, suites: list[tuple[str, str]], timeout: int) -> bool:
     return True
 
 
+def shard_of(plan: list[Mutant], shard: str) -> list[Mutant]:
+    """Every n-th mutant, so each shard gets its part of the slow scripts."""
+    part, count = (int(n) for n in shard.split("/"))
+    if not 1 <= part <= count:
+        sys.exit(f"mutation: --shard {shard}: write it as 1/3, 2/3 or 3/3")
+    return plan[part - 1::count]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     which = ap.add_mutually_exclusive_group(required=True)
     which.add_argument("--changed", metavar="BASE", help="only the lines changed since BASE; a survivor fails")
     which.add_argument("--all", action="store_true", help="every line of every gate; a report")
     ap.add_argument("--only", help="one script, by file name")
+    ap.add_argument("--shard", default="1/1", help="part/parts, such as 2/3")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--timeout", type=int, default=180)
     a = ap.parse_args(argv)
@@ -186,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         if lines is not None and not lines:
             continue
         plan += mutants_of(path, lines)
+    plan = shard_of(plan, a.shard)
     if not plan:
         print("mutation: no gate script lines to mutate")
         return 0

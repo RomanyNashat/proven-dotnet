@@ -56,7 +56,8 @@ agents never run and which never touch Roslyn.
 **One session that went wrong** is read the same way: `scripts/session_report.py --session <id>` lists
 repeated calls, files read again, failed calls of one tool in a row, each gate that sent a turn back and
 how often, compacts and the largest results, every one with its `transcript:line`. A finding without a
-line isn't one. It prints names and counts, never what was said.
+line isn't one. It prints names and counts, never what was said. It also shows what each story cost and how long
+it took; `--story PROJ-123` adds up every session that worked on one. That is what it took, not what was saved.
 
 **What the sessions actually used** comes from the local transcripts, counted, not remembered:
 

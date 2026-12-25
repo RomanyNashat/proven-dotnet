@@ -26,12 +26,36 @@ Each run that lost points is tagged:
 
 | Tag | Means |
 |---|---|
+| `not-isolated` | the run can't prove it loaded its own arm and nothing else, so it isn't scored (below) |
 | `left-nothing` | no service copy came back to grade |
 | `limit` | the run hit a usage or rate limit |
 | `error` | Claude Code ended in an error, or left no usage |
 | `no-build` | the hidden tests couldn't build against it |
 | `regression` | a test of what already worked failed |
 | `missed` | a planted problem stayed |
+
+## How much code a run left
+
+Beside each run's tags and failed cases the report shows its production lines: C# lines that hold code, without tests,
+comments, blank lines, generated files or build output, and the change from the original service. Two runs can both do the
+job, one in 40 lines and one in 400, and the verdict alone doesn't show it. It is a number to read. No rule passes
+or fails on it, and fewer lines with a failed case is not better.
+
+## What each run loaded
+
+A run counts only if it loaded its own part of the harness and nothing of the machine it ran on. Each run keeps
+`loaded.json`: its arm, commit, model, effort and settings, and what the session itself reported (skills, agents,
+plugins, servers, the memory folder, each instruction file it read). Auto memory and MCP servers are off in every arm.
+
+- A run folder with a `CLAUDE.md`, rules or skills in a folder above it is refused before Claude starts, and so is a
+  machine with managed settings.
+- A run whose record is missing, or shows something else, is tagged `not-isolated`. It isn't scored, the report
+  fails, and the result can't be a baseline or set a noise floor. `run-queue.sh` stops there, before the next run.
+- The fixtures take turns, and in `run-queue.sh` the arms do too, so a slow hour or a usage limit falls on all
+  of them alike.
+
+`python3 tests/evals/tools/loaded.py check <run>/loaded.json <arm>` says why one run is refused. Runs from before
+0.3.150 kept no record, so they can't be compared with new ones here.
 
 ## The noise floor
 

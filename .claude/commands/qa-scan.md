@@ -16,6 +16,8 @@ branch on evidence, with the scripts of `test-design` and `mutation-testing`. `S
    branch. The verdict is CAN'T SAY, since no test names an inferred criterion yet: hand the list to
    `qa-engineer`, which writes them into `story.md` with their tests. Edge cases (`EC` lines) and abuse
    cases (`AB` lines in `abuse.md`) are traced with the criteria.
+   `<base>` below is the branch the change goes into; for a story with a ledger it is the `since` commit
+   `next_step.py KEY --json` gives.
 2. **Are the criteria proven?**
    ```bash
    dotnet test <test project> --logger "trx;LogFileName=qa.trx" --results-directory .qa
@@ -64,7 +66,8 @@ branch on evidence, with the scripts of `test-design` and `mutation-testing`. `S
    python ~/.claude/skills/story-flow/scripts/review_verdict.py --qa .qa/verdict.json --findings .qa/findings.json --record <KEY>
    ```
    READY, NEEDS WORK (the tasks named go back to build) or NOT READY (the story or the design needs an
-   answer first). A finding says `where`: code, story or design.
+   answer first). A finding says `where`: code, story or design; and it blocks only with its `case` and what
+   running it showed (`ran`).
 
 ## Report
 - **The verdict line, first.**

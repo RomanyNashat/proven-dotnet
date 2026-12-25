@@ -17,7 +17,16 @@ again. Between stages it always asks the developer.
 
     In build and review, the files the branch touches set a floor under the risk (risk_floor.py): a normal
     story whose code reaches a payment, consent or auth path is told to record the raise first, and then
-    adversary writes the abuse cases before the next task. The risk is never lowered.
+    adversary writes the abuse cases before the next task. Only the developer lowers it, in their words.
+
+    small    a story started with `--touches` that small_story.py finds small, after the developer's yes: the test and
+             the code (tdd-guide), who calls what changed, one read of the change, then "commit it?". The change is
+             checked at every step: more files, a migration or a listed path send it to the full flow
+
+    The first question is where the story starts: the branch it goes into, or another story it sits on. The
+    change is read from there (`since`), so a story isn't judged on the one below it. Before the story check
+    and at each question between stages, `warnings` says what the other open stories mean for this one:
+    conflicts, the same files, a story below that moved (stories.py).
 
     next_step.py KEY --todos
 
@@ -37,6 +46,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: sys.path order: the folder is searched either way
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
 from risk_floor import TEST_PATH, changed_files, find_base, floor  # noqa: E402
+from small_story import calling, counted, of_story  # noqa: E402
+from stories import Clone, current_branch  # noqa: E402,F401  (tdd-gate reads current_branch from here)
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
 STAGES = ("prepare", "build", "review", "done")
@@ -70,13 +81,14 @@ def adversary_ran(data: dict) -> bool:
     return any("adversary" in names for names in data["steps"].values())
 
 
-def risk_first(repo: Path, data: dict, base: str | None) -> dict | None:
+def risk_first(repo: Path, data: dict, base: str | None, tip: str | None = None) -> dict | None:
     """In build or review: record a raise the touched files call for, then the abuse cases it calls for."""
     if data["risk"] != "high":
-        found = floor(repo, base)
-        if found["risk"] == "high":
-            files = ", ".join(found["files"])
-            return step("record", f"the change touches a high-risk path ({files}): the risk is raised, never lowered",
+        accepted = (data.get("risk_lowered") or {}).get("files", [])
+        risky = [f for f in floor(repo, base, tip)["files"] if f not in accepted]
+        if risky:
+            files = ", ".join(risky)
+            return step("record", f"the change touches a high-risk path ({files}): the risk is raised, and only the developer lowers it",
                         command=f'ledger.py risk {data["key"]} high --why "touches {files}"')
         return None
     if not adversary_ran(data):
@@ -85,9 +97,22 @@ def risk_first(repo: Path, data: dict, base: str | None) -> dict | None:
     return None
 
 
+def where_it_starts(data: dict, clone: Clone) -> dict | None:
+    """Asked once, first: everything that reads the change reads it from there."""
+    if "branch" not in data or data.get("base"):
+        return None  # a ledger from before this, or a folder with no commits: compared with the main branch
+    looks = clone.looks_cut_from(data["key"])
+    return step("ask", f"the change is read from there: record it with `ledger.py base {data['key']} --from <branch>` or "
+                f"`ledger.py base {data['key']} --on <STORY>`",
+                question=f"Where does {data['key']} start from: the branch it goes into (side by side with the other "
+                "stories, it can ship without them), or another story's branch (on top of it, it ships after it)?"
+                + (f" It looks cut from {looks}." if looks else ""))
+
+
 def prepare(data: dict, done: list[str]) -> dict:
     if "story-check" not in done:
-        return step("run", "the story's open cases come first, before any test", ["story-check"])
+        full = f"; the full flow, because {data['size']['why']}" if data.get("size") else ""
+        return step("run", f"the story's open cases come first, before any test{full}", ["story-check"])
     for q in data["questions"]:
         if not q["answer"]:
             return step("ask", f"{q['id']} is open; record the answer with `ledger.py question ... answer`",
@@ -141,37 +166,43 @@ def build(data: dict, done: list[str]) -> dict:
                 "verdict: nothing for you to read yet.")
 
 
-def outside_note(repo: Path, data: dict, base: str | None) -> str:
+def outside_note(repo: Path, data: dict, base: str | None, tip: str | None = None) -> str:
     """Where the code left the tech note: changed files no line of its `touches` covers (tests aside)."""
     if not data.get("note"):
         return ""
     pieces = [t.lower() for t in data["note"]["touches"]]
-    changed = [f for f in changed_files(repo, base or find_base(repo))
+    changed = [f for f in changed_files(repo, base or find_base(repo), tip)
                if not f.startswith(".claude/") and not TEST_PATH.search(f)]
     outside = [f for f in changed if not any(piece in f.lower() or fnmatch(f.lower(), piece) for piece in pieces)]
     return (f"; outside the tech note: {', '.join(outside)} (each needs a ruling or is a finding)" if outside
             else "; the change stays inside the tech note")
 
 
-def review(data: dict, done: list[str], repo: Path | None = None, base: str | None = None) -> dict:
+def review(data: dict, done: list[str], repo: Path | None = None, base: str | None = None,
+           tip: str | None = None) -> dict:
+    read = f"; read the change from its start: `change_diff.py --base {base}`" if base else ""
     missing = [r for r in REVIEWERS if r not in done]
     if missing:
-        drift = outside_note(repo, data, base) if repo else ""
+        drift = outside_note(repo, data, base, tip) if repo else ""
         return step("run", "the reviewers read the change side by side, with the rulings and the tech note in "
-                    f"`ledger.py show`{drift}", missing, parallel=len(missing) > 1)
+                    f"`ledger.py show`{drift}{read}", missing, parallel=len(missing) > 1)
     if "verify-findings" not in done:
-        return step("run", "a fresh agent that didn't write the findings checks each one before it's reported",
+        return step("run", "a fresh agent that didn't write the findings runs each finding's case before it's reported: a throwaway test or "
+                    "a command in a scratch copy of the repo, never in this tree, or a read of the line when nothing can be run; it writes "
+                    "`case` and `ran` for each in .qa/findings.json (review_verdict.py says the shape), and without them a finding doesn't block",
                     ["verify-findings"])
     if "qa-scan" not in done:
-        return step("run", "criteria and edges proven by tests, mutation on the changed lines", ["qa-scan"])
+        return step("run", "criteria and edges proven by tests, mutation on the changed lines"
+                    + (f"; `<base>` is {base}" if base else ""), ["qa-scan"])
     verdicts = [v for v in data["verdicts"] if v["at"] > max((d["at"] for d in data["decisions"]), default=0)]  # no-mutate: a story reaches review through a decision, so the default never applies
     if not verdicts:
         return step("run", "draw the verdict from qa_verdict.py's result and the confirmed findings: "
                     f"`review_verdict.py --qa qa.json --findings findings.json --record {data['key']}`", ["review-verdict"])
     verdict = verdicts[-1]
     if verdict["verdict"] == "READY":
+        left = [part for part in verdict["evidence"].split("; ") if part.startswith("not counted: ")]
         return step("ask", verdict["evidence"], question="READY: every criterion has a test that can fail and no "
-                    "finding blocks it. Open the MR? (the developer commits and opens it; its description takes "
+                    "finding blocks it" + "".join(f"; {part}" for part in left) + ". Open the MR? (the developer commits and opens it; its description takes "
                     f"`ledger.py mr-notes {data['key']}`)")
     if verdict["verdict"] == "NEEDS WORK":
         return step("ask", verdict["evidence"], question=f"NEEDS WORK on {', '.join(verdict['tasks']) or 'the code'}: "
@@ -180,8 +211,72 @@ def review(data: dict, done: list[str], repo: Path | None = None, base: str | No
                 "needs an answer before more code. Back to prepare, with this question for the BA or the architect?")
 
 
+SKIPPED = ("the story check, the API answer, the tech note, the separate QA agent, the three reviewer agents, the check of "
+           "their findings and qa-scan")
+
+
+def small(data: dict, found: dict) -> dict:
+    """The short path: offered, then its three steps. `found` is small_story.py's look at the request or the change."""
+    key, size = data["key"], data["size"]
+    answers = f'`ledger.py size {key} small --decision "..."` or `ledger.py size {key} full --decision "..."`'
+    if size["size"] == "offered":
+        look = "; ".join(found["asked"].values())
+        return step("ask", f"nothing is skipped before the developer says so: {answers}",
+                    question=f"{key} looks small: {counted(found['files'])}" + (f". But {look}" if look else ", nothing on a high-risk path")
+                    + f". Take the short path? It writes the test first, then the code, checks who calls it and reads the change once. It skips {SKIPPED}.")
+    if found["forced"]:
+        why = "; ".join(found["forced"])
+        return step("record", f"it isn't small any more: {why}. The full flow starts from its first step; the code stays",
+                    command=f'ledger.py size {key} full --why "{why}"')
+    task = data["tasks"][0]
+    state, callers = task_state(task), data.get("callers") or {}
+    tried = max((a["at"] for a in task["attempts"]), default=0)  # no-mutate: read only once there is an attempt
+    if found["open"]:
+        return step("ask", f"the change reached something the first yes didn't cover: {answers}",
+                    question=f"{key} is on the short path, and {'; '.join(found['open'])}. Stay on it, or go to the full flow?")
+    if state == "awaiting QA" and callers.get("at", 0) < tried:  # no-mutate: an attempt is never the first event, so 0 and 1 are both before it
+        return step("run", "who calls what changed: `changed_members.py --since <since>` (test-design) lists the members, `find_callers` "
+                    f'(proven-roslyn) says who calls each; record them with `ledger.py callers {key} "Type.Member=path,path"`, or '
+                    "`--not-checked \"why\"` when Roslyn isn't there", ["callers"], task=task["id"])
+    if state == "awaiting QA":
+        return step("run", "read the whole change once yourself against the rules: each criterion has a test that can fail, nothing "
+                    f"outside the story; then `ledger.py task {key} qa {task['id']} --result pass|fail --evidence \"...\"`",
+                    ["small-review"], task=task["id"])
+    if state != "done":
+        return build(data, [])
+    outside = len(calling(callers, found["files"]))
+    reach = f"callers not checked: {callers['not_checked']}" if callers.get("not_checked") else f"called from {outside} other"
+    return {**step("ask", task["qa"][-1]["evidence"], question=f"{key} is done and still small: {counted(found['files'])}, {reach}. It skipped "
+                   f"{SKIPPED}. Commit it and open the MR? (the developer does both; then `ledger.py stage {key} done`)"), "ready": True}
+
+
+def small_todos(data: dict, now: dict) -> list[tuple]:
+    task = data["tasks"][0] if data["tasks"] else None
+    state, yes = task_state(task) if task else "to do", data["size"]["size"] == "small"
+    last = max((a["at"] for a in task["attempts"]), default=0) if task else 0  # no-mutate: nobody records callers before an attempt
+    checked = bool(task) and (data.get("callers") or {}).get("at", 0) > last
+    done = state == "done"
+    return [("size", "Waiting on you: the short path?", "Waiting for the short path's answer", yes and now["action"] != "record"),
+            ("T1", f"T1: {data['title']}, the test first", "Building it", state in ("awaiting QA", "done")),
+            ("callers", "Who calls what changed", "Finding the callers", done or checked),
+            ("small-review", "One read of the change", "Reading the change", done),
+            ("go-mr", "Waiting on you: commit it and open the MR?", "Waiting for the developer", data["stage"] == "done")]
+
+
+def small_item(now: dict) -> str:
+    if now["action"] == "ask":
+        return "go-mr" if now.get("ready") else "size"
+    if now["action"] == "record":
+        return "size"
+    if now["action"] == "none":
+        return ""
+    return next((a for a in now["agents"] if a in ("callers", "small-review")), "T1")
+
+
 def current_item(data: dict, now: dict) -> str | None:
     """Which list item the next step is."""
+    if on_short_path(data) and not asks_start(data, now):
+        return small_item(now)
     if now["task"]:
         return now["task"]  # tdd-guide on it, QA's check of it, or its escalation
     if now["action"] == "run":
@@ -196,6 +291,8 @@ def current_item(data: dict, now: dict) -> str | None:
             if agents & names:
                 return item
     if now["action"] == "ask":
+        if asks_start(data, now):
+            return "start"
         if data["stage"] == "prepare" and data.get("api") is None and "endpoint another team calls" in (now["question"] or ""):
             return "api"
         asked = next((q["id"] for q in data["questions"] if not q["answer"] and q["text"] == now["question"]), None)
@@ -207,6 +304,15 @@ def current_item(data: dict, now: dict) -> str | None:
     return None
 
 
+def asks_start(data: dict, now: dict) -> bool:
+    return (now["question"] or "").startswith(f"Where does {data['key']} start from")
+
+
+def on_short_path(data: dict) -> bool:
+    """Offered or taken; a story that went to the full flow isn't."""
+    return (data.get("size") or {}).get("size") in ("offered", "small")
+
+
 def todos(data: dict, now: dict) -> list[dict]:
     """The story's task list: every step of the path, completed, pending, or the one in progress."""
     at = STAGES.index(data["stage"])
@@ -215,7 +321,11 @@ def todos(data: dict, now: dict) -> list[dict]:
     wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
     since = max((d["at"] for d in data["decisions"]), default=0)  # no-mutate: before any decision no verdict exists, so 0 or 1 compare the same
     verdict = any(v["at"] > since for v in data["verdicts"])
-    items = [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
+    items = [("start", "Where does it start from?", "Waiting for where it starts", bool(data.get("base")) or past("prepare"))] \
+        if "branch" in data else []
+    if on_short_path(data):
+        return shown(data, now, items + small_todos(data, now))
+    items += [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
     items += [(q["id"], f"{q['id']}: {q['text']}", f"Waiting for the answer to {q['id']}", bool(q["answer"]))
               for q in data["questions"]]
     api = data.get("api")
@@ -250,22 +360,40 @@ def todos(data: dict, now: dict) -> list[dict]:
               ("qa-scan", "QA scan", "Scanning the tests", past("review") or "qa-scan" in reviewing),
               ("verdict", "Verdict", "Drawing the verdict", past("review") or (data["stage"] == "review" and verdict)),
               ("go-mr", "Waiting on you: the verdict's next step", "Waiting for the developer", past("review"))]
+    return shown(data, now, items)
+
+
+def shown(data: dict, now: dict, items: list[tuple]) -> list[dict]:
     current = current_item(data, now)
     return [{"subject": f"{data['key']}: {subject}", "activeForm": active,
              "status": "in_progress" if item == current else "completed" if finished else "pending"}
             for item, subject, active, finished in items]
 
 
-def next_step(repo: Path, key: str, base: str | None = None) -> dict:
+def next_step(repo: Path, key: str, base: str | None = None, warn: bool = True) -> dict:
     data = load(repo, key)
     done = data["steps"].get(data["stage"], [])
+    clone = Clone(repo) if "branch" in data else None
+    # Another branch is checked out here: the story's own is read, not the files in this folder.
+    tip = clone.tip(data) if clone and clone.away(data) else None
+    since = base or (clone.start(data) if clone else None)
     if data["stage"] == "done":
         now = step("none", "the story is done")
+    elif on_short_path(data):
+        now = (clone and where_it_starts(data, clone)) or small(data, of_story(repo, data, since or find_base(repo), tip))
+    elif data["stage"] == "prepare":
+        now = (clone and where_it_starts(data, clone)) or prepare(data, done)
     else:
-        now = (data["stage"] in ("build", "review") and risk_first(repo, data, base)) or \
-            (review(data, done, repo, base) if data["stage"] == "review" else
-             {"prepare": prepare, "build": build}[data["stage"]](data, done))
-    return {**now, "todos": todos(data, now)}
+        now = risk_first(repo, data, since, tip) or \
+            (review(data, done, repo, since, tip) if data["stage"] == "review" else build(data, done))
+    listed = todos(data, now)
+    warnings = []
+    between = now["action"] == "ask" and current_item(data, now) in ("size", "go-build", "go-review", "go-mr")
+    if warn and clone and (between or now["agents"] == ["story-check"]):
+        warnings = clone.warnings(key)
+    if between and warnings:
+        now["question"] += " Before you answer: " + "; ".join(w["text"] for w in warnings) + "."
+    return {**now, "since": since, "warnings": warnings, "todos": listed}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -290,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
                 "write": f"write it: {result['command']}",
                 "none": "nothing: the story is done"}[result["action"]]
         print(f"Next: {what}\n  why: {result['why']}")
+        for w in result["warnings"]:
+            print(f"  warning: {w['text']}")
     return 0
 
 

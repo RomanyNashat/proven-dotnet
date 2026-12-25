@@ -99,7 +99,7 @@ jobs:
           service=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['service'])" "tests/evals/$FIXTURE/fixture.json")
           mkdir -p "$RUNNER_TEMP/keep"
           cp -R "$RUNNER_TEMP/run/work/$service" "$RUNNER_TEMP/keep/" 2>/dev/null || true
-          for f in work/report.md usage.json stderr.txt transcript.jsonl ref.txt; do
+          for f in work/report.md usage.json stderr.txt transcript.jsonl ref.txt loaded.json; do
             [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/keep/"
           done
           ls "$RUNNER_TEMP/keep"

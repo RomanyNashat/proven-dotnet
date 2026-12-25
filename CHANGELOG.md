@@ -3,6 +3,70 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.157 — the callers a request doesn't name
+- `tdd-guide` looks at every caller before it changes a member others call, says what each one needs, and keeps the
+  change away from the ones that had to stay as they were, with a test on one of them.
+- A new eval fixture, `fix-caller`: the request names one caller of a shared price, and two others need different
+  things from it. Two tempting fixes are part of it, and CI checks the hidden tests catch each. No run yet.
+
+## 0.3.156 — a review finding blocks only with a case somebody ran
+- Each Critical and Warning from the reviewers names its case: the input or the state, what the code does, what it
+  should do. The fresh agent runs it in a scratch copy and writes what it saw.
+- `review_verdict.py` counts a blocker or a should only when its case was run and holds. One with no case, or one not
+  run, doesn't block, and the verdict, the "Open the MR?" question and the MR text say so. A case that doesn't happen
+  drops its finding.
+- `/full-review` runs the cases too, and puts what it couldn't show under "Not proven".
+
+## 0.3.155 — the short path asks about more than risky words
+- A small story that touches an API contract or an endpoint, configuration, messaging, or adds a package, or changes more
+  than 50 production lines, is now put to the developer with the reason, and they pick the short path or the full flow.
+  Before, these passed as small with nothing said. What forces the full flow is the same.
+- A reason already answered isn't asked again; a new one is, and so is a change that doubles in size.
+- Fixed: a path with Arabic letters came back from git escaped, so a `.sql` file named in Arabic wasn't seen as one.
+
+## 0.3.154 — a small story goes by its risk, not its size
+- "Under 50 lines, one file" no longer skips the whole flow. A story started with `ledger.py start --touches "a.cs"` is
+  looked at by `small_story.py`; if it is small, and the developer says yes with the reason in front of them, it takes a
+  short path: the test first and the code, who calls it, one read of the change, then "commit it?".
+- Always the full flow: a high-risk story, more than 3 production files, a `.sql` file, a migration, or a path on
+  `high-risk-paths.txt`, read from the base branch too, so a branch can't take a path off the list.
+- The developer's call: a word such as payment or consent in a path, the title or the story's text, or code many other files call.
+- The change is checked again at every step and only gets stricter.
+- The developer can lower a risk that a word raised, with a written reason; the session can't do it by itself.
+
+## 0.3.153 — stories that depend on each other
+- A story's first question is now where it starts: the branch it goes into, or another story's branch. The answer is
+  kept in the ledger (`ledger.py base KEY --from origin/main | --on PROJ-122`). A story already in progress isn't asked.
+- The risk floor, the tech note check and the reviewers read the change from that point, so a story on top of another is
+  no longer judged on the one below it. A story whose branch isn't checked out is read from its own branch.
+- `next_step.py` warns at the start and before each question between stages: a conflict with another open story or the
+  branch it goes into, two side-by-side stories changing the same files, a story below that changed since.
+- `epic_status.py --epic PROJ-100` shows an epic's stories in order, each with its start, stage, next step and warnings.
+
+## 0.3.152 — what a story cost and how long it took
+- `session_report.py` shows a line for each story a session worked on: its cost, its working and waiting time, output
+  tokens and answers, subagents included. `--story PROJ-123` adds up every session that worked on one.
+- The cost is an estimate from the published list prices (`prices.json`, dated). It gives what Claude Code itself
+  reported for the eval runs kept here. A model the table doesn't have is named, not counted as free.
+  A transcript doesn't hold every request, so the number is a floor.
+- Fixed: the report counted an answer's output tokens once for each of its blocks, so its total was too high.
+- `skill-evals`: no report says it saved time, tokens or money without a baseline that was measured.
+
+## 0.3.151 — an eval shows how much production code each run left
+- The suite's report has a new column beside each run's failed cases: the C# lines that hold production code (no tests,
+  comments, blank lines, generated files or build output) and the change from the original.
+- It is a number to read, not a gate: two runs can both do the job, one in 40 lines and one in 400.
+
+## 0.3.150 — an eval run counts only if it proves what it loaded
+- A baseline run could read something of the machine it ran on (a `CLAUDE.md` in a folder above it, the
+  account's servers, auto memory), and nothing in its result said so. Each run now keeps `loaded.json`, from the
+  session itself: skills, agents, plugins, servers, memory, and each instruction file it read.
+- `suite.py` doesn't score a run whose record is missing or shows anything else. The report fails and says why, and
+  the result can't be a baseline or a noise floor.
+- `run-round.sh` turns auto memory and MCP servers off in every arm, and refuses a run folder with instructions above
+  it before anything is paid for. `run-queue.sh` stops at a refused run, before the next one.
+- The arms take turns, and so do a suite's fixtures, so a slow hour or a usage limit falls on all of them alike.
+
 ## 0.3.149 — an agent in the middle of a call is still working, whatever its transcript says beside it
 - After a gate sends an agent back, the commit guard reads its transcript to see whether it ended. It went by the
   row's stop reason alone. A row that holds a call now counts as working, whatever the reason says.

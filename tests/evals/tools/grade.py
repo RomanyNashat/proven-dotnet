@@ -4,7 +4,9 @@
 
 The fixture's `fixture.json` names its finding tests, its regression tests, and any test graded from a
 file instead of a test result (`{"H11": "audit.txt"}`). Exit 1 if the fixture itself is off: the original
-must fail every finding and pass every regression, and every `reference*` copy must pass everything. A
+must fail every finding and pass every regression, and every `reference*` copy must pass everything. A copy
+that is wrong on purpose (`"wrong": {"naive": ["C02"]}`) must fail those findings and pass the rest: a check
+that the tempting fix passes measures nothing. A
 run's own score never fails the job. With --json, writes each copy's results, which the eval gate reads.
 """
 import json
@@ -65,8 +67,10 @@ def report(manifest, table):
 def problems(manifest, table):
     found = []
     findings, regressions = manifest["findings"], manifest["regressions"]
-    expected = [("original", False)] + [(n, True) for n in table if n.startswith("reference")]
-    for name, want in expected:
+    wrong = manifest.get("wrong", {})
+    found += [f"{name} wasn't graded" for name in wrong if name not in table]
+    expected = [("original", findings)] + [(n, []) for n in table if n.startswith("reference")] + list(wrong.items())
+    for name, fails in expected:
         if name not in table:
             continue
         c = table[name]
@@ -74,6 +78,7 @@ def problems(manifest, table):
             found.append(f"{name} doesn't build")
             continue
         for k in findings:
+            want = k not in fails
             if c["results"][k][0] != want:
                 found.append(f"{name} {k} should {'pass' if want else 'fail'}: {c['results'][k][1]}")
         for k in regressions:

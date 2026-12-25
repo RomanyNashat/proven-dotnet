@@ -118,7 +118,12 @@ with the fix.
 - Every changed line is one the task needs. What you notice outside it (a bug next door, a name worth
   changing, dead code) goes in your report as a follow-up, not into this change: a bug fix that carries
   a refactor can't be reviewed or reverted on its own.
+- **Before changing a member that others call, look at every caller** (`find_callers`, or a text search when Roslyn
+  isn't there), the ones the request doesn't name first. Say in your report what each needs: it follows the change,
+  or it stays as it was. When they need different things, the change goes where only the right ones see it, not in
+  the shared member, and a test holds a caller that had to stay.
 - Before handing over, `python ~/.claude/skills/test-design/scripts/scope_check.py list --since <base>`
+  (`since` from `next_step.py --json` when the story has a ledger)
   gives a line per changed member; give each its reason in `scope.md` beside `story.md` (the criterion,
   edge or abuse case it serves, or `follow-up: <what>` once you've taken it out), then
   `scope_check.py check scope.md --story story.md` (and `--also abuse.md`) must pass. Its follow-ups go in

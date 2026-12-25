@@ -7,7 +7,8 @@ version: 1.0.0
 # A story from start to MR
 
 For a story with more than a few lines of behaviour: "work on PROJ-123", "pick up the story", "where was
-I on this story". A small change (under 50 lines, one file) skips all this.
+I on this story". A change that looks small (3 production files or fewer) starts with `--touches` and may take
+the short path below: small goes by the risk, not by the number of lines.
 
 The main session runs it. Nothing decides on its own: `next_step.py` reads the story's ledger and says one
 step, the main session does it, records the result with `ledger.py`, and asks again. Between stages it
@@ -23,16 +24,42 @@ python $S/next_step.py PROJ-123                                           # what
 
 | Stage | What runs | Then the developer decides |
 |---|---|---|
-| prepare | `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
+| prepare | where the story starts (asked once); `story-check`; its open questions to the developer; the API answer and the contract; the tech note; `qa-engineer` (with `adversary` at the same time when the risk is high) | the questions answered, the note read, the tests red: build? |
 | build | `planner` splits it into tasks; for each in turn: `tdd-guide`, then `qa-engineer`'s verdict on it | every task passed QA: review? |
-| review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent verifies each finding; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
+| review | `code-reviewer`, `security-reviewer`, `dba-reviewer` at the same time; a fresh agent runs each finding's case; `qa-scan`; the verdict | READY: open the MR? NEEDS WORK: back to build for those tasks? NOT READY: back to prepare with the question? |
 
 One agent writes the code. Running agents side by side is for reading, review and checks: writers
 working at once make choices the others don't know about.
 
+## The short path
+
+```bash
+python $S/ledger.py start PROJ-123 --title "Show the clinic's name" --from origin/main \
+  --touches "src/Visits/VisitList.cs" --request .qa/story.md
+```
+
+`small_story.py` looks at the files, the title and the story's text (`--request`), and `next_step.py` asks the developer with the reason, before
+anything is skipped. On their yes (`ledger.py size PROJ-123 small --decision "..."`): the test first and the code
+(`tdd-guide`), who calls what changed (`find_callers`, recorded with `ledger.py callers`), one read of the change
+by the session, then "commit it?". The ledger, the three-tries stop and QA's pass on the task are the same.
+
+- **Always the full flow,** nobody asked: a high-risk story, more than 3 production files, a `.sql` file, a
+  migration, a path on a `high-risk-paths.txt` (the base branch's copy counts).
+- **The developer's call each time,** short or full, since every story is its own case: a word such as payment,
+  consent or auth in a path, the title or the story's text; an API contract or endpoint, configuration, messaging,
+  a new package; more than 50 production lines; code called from more than 3 production files outside the change.
+- The change is looked at again at every step. If it grew into the first list, the session records
+  `size KEY full --why` and starts at the story check, keeping the code. A story never comes back from the full
+  flow. If it reached the second list, the developer is asked again.
+- Roslyn not there: `ledger.py callers KEY --not-checked "why"`, and the last question says so.
+- `small_story.py --since <ref> --tip <ref>` says what it would have said about an old change, and writes nothing.
+
 ## Recording
 
 ```bash
+python $S/ledger.py base PROJ-123 --from origin/main             # the branch it goes into: it can ship on its own
+python $S/ledger.py base PROJ-124 --on PROJ-123                  # or on top of another story's branch
+python $S/ledger.py epic PROJ-123 PROJ-100
 python $S/ledger.py step PROJ-123 story-check                    # a step of this stage done
 python $S/ledger.py question PROJ-123 add "Do guardians get the notice?"
 python $S/ledger.py question PROJ-123 answer Q1 --answer "yes, both"
@@ -58,6 +85,19 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
   half-done work and a red test. A repo with its own pre-commit hook or a `core.hooksPath` gets none, and
   is told; a mark older than three hours no longer stops a commit; `git commit --no-verify` always gets past.
 
+- **A story says where it starts, once.** The first question is the branch it goes into (`--from`) or another
+  story's branch (`--on`; its key and commit are kept). Stories of an epic can sit side by side or on top of
+  each other: the developer picks for each. From then on the change is read from that point, not from the main
+  branch: the risk, the tech note check, and `since` in `next_step.py --json`, which goes to the reviewers
+  (`change_diff.py --base`), `qa-scan` and `scope_check.py --since`. So a story isn't judged on the one below
+  it, and taking in the story below or the main branch doesn't count as its change.
+- **The other open stories are checked at the start and before each question between stages:** a conflict with
+  the branch it goes into or with another story here (`git merge-tree`, nothing is merged), the same files in
+  two stories that sit side by side, and a story below that changed after this one began. The question to the
+  developer carries what was found: put it to them as it is, and don't merge or rebase for them. Only the
+  branches in this clone are seen, so `git fetch` first when someone else pushes to them.
+- **An epic at a glance:** `epic_status.py --epic PROJ-100` lists its stories in order, each with its start,
+  stage, next step and warnings. It is gathered on each run and kept nowhere.
 - **The task list is the ledger's view.** `next_step.py PROJ-123 --todos` prints the list to show: the whole
   path from the first step (story check, each open question, the failing tests, the developer's go, the
   planner's split, then each task with its criteria, the review and the verdict), exactly one item in
@@ -82,7 +122,9 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
   token, secret or migration path, a `.sql` file, or a path in the repo's `.claude/high-risk-paths.txt` or
   the installed harness's `high-risk-paths.txt` (a layer ships its domain's words in its `files/`), is
   told to record `ledger.py risk KEY high --why "touches ..."` first, and `adversary` writes the abuse
-  cases before the next task. Test files don't count. The ledger refuses to lower a risk once it is high.
+  cases before the next task. Test files don't count. Only the developer lowers a risk, with the reason and
+  their words (`ledger.py risk KEY normal --why "..." --decision "..."`), and never for a `.sql` file, a migration
+  or a listed path. A risky file added later raises it again.
 - **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
   answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
   one full of the prepare stage.
@@ -91,6 +133,11 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
 - **Three failed attempts stop the task.** A fourth is refused; `ledger.py escalation PROJ-123 T1` prints
   the report: what was tried and what each attempt produced, then two sections to fill (what you think
   blocks it, what you need from the developer). Show it and wait.
+- **A finding blocks only with a case somebody ran.** Each blocker or should names one: the input or the state, what
+  the code does, what it should do. The fresh agent runs it (a throwaway test or a command in a scratch copy, or a
+  read of the line when nothing can be run) and writes what it saw in `.qa/findings.json`. A case that doesn't
+  happen drops the finding. One with no case, or one not run, isn't counted, and the "Open the MR?" question and the
+  MR text say so. A real problem nobody could show is still worth the developer's look.
 - **Evidence is a test name or an output line,** not "looks good".
 - **The verdict** (`review_verdict.py`): NOT READY when a confirmed blocker is in the story or the design,
   or criteria are only inferred; NEEDS WORK when the code has a confirmed blocker or should, a criterion

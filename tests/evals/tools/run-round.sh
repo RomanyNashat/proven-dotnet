@@ -11,6 +11,9 @@
 # Model and effort are named, never taken from the CLI's defaults (round five's lesson): EVAL_MODEL
 # (default claude-opus-5-5) and EVAL_EFFORT (default medium, as rounds four and five ran); EVAL_SUBAGENT_EFFORT
 # optionally sets the subagents' effort apart from the session's.
+#
+# Isolation: auto memory and MCP servers are off in every arm, and loaded.json keeps what the session loaded
+# (loaded.py). A run folder with a CLAUDE.md, rules or skills above it is refused before Claude starts.
 set -euo pipefail
 FIXTURE="$1"; ARM="$2"; REF="$3"; RUN="$4"
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -36,6 +39,7 @@ elif [ "$ARM" = no-rules ]; then
   rm -rf "$RUN/home/.claude"
 elif [ "$ARM" != with-proven ]; then echo "arm must be with-proven, rules-only or no-rules"; exit 1; fi
 git -C "$REPO" rev-parse "$REF" > "$RUN/ref.txt"
+python3 "$REPO/tests/evals/tools/loaded.py" expect "$RUN" "$TREE" "$ARM" "$(cat "$RUN/ref.txt")" "$MODEL" "$EFFORT"
 
 cp -R "$SRC/$SERVICE" "$RUN/work/$SERVICE"
 cp "$SRC/task.md" "$RUN/work/task.md"
@@ -74,8 +78,10 @@ env -i "${SUBAGENT[@]}" "${KEY[@]}" PATH="$PATH" HOME="$RUN/home" DOTNET_CLI_HOM
   ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" HTTP_PROXY="${HTTP_PROXY:-}" \
   NO_PROXY="${NO_PROXY:-}" SSL_CERT_FILE="${SSL_CERT_FILE:-}" NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}" \
   REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-}" \
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 ENABLE_CLAUDEAI_MCP_SERVERS=false \
   claude -p "$TASK" --model "$MODEL" --effort "$EFFORT" --allowedTools "$TOOLS" \
-    --output-format stream-json --verbose > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt" || echo "claude exited $?" >> "$RUN/stderr.txt"
+    --settings "$RUN/observer.json" --strict-mcp-config \
+    --output-format stream-json --verbose < /dev/null > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt" || echo "claude exited $?" >> "$RUN/stderr.txt"
 python3 - "$RUN/transcript.jsonl" > "$RUN/usage.json" <<'PY'
 import json, sys
 last = None
@@ -85,4 +91,6 @@ for line in open(sys.argv[1]):
     if e.get("type") == "result": last = e
 print(json.dumps({k: last.get(k) for k in ("duration_ms", "num_turns", "total_cost_usd", "usage", "modelUsage", "is_error", "subtype")} if last else {}, indent=2))
 PY
+python3 "$REPO/tests/evals/tools/loaded.py" record "$RUN"
+python3 "$REPO/tests/evals/tools/loaded.py" check "$RUN/loaded.json" "$ARM" >&2 || true
 echo "done: $RUN"

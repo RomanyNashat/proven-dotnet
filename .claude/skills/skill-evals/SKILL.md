@@ -70,7 +70,10 @@ plausible-but-wrong answer would do. Traps are the valuable half; anyone can wri
    them itself). Say which way a run was made.
 7. **"Without" means without everything.** A subagent started inside the repo loads the repo's
    `CLAUDE.md` and rules, so a "without" run there still has the house rules. Run the baseline from a
-   folder outside the repo, or report it as "rules only, no commands, agents or skills".
+   folder outside the repo, or report it as "rules only, no commands, agents or skills". Prove it from the
+   session: the first event of a `stream-json` transcript names its skills, agents, servers and memory
+   folder, and an `InstructionsLoaded` hook names each file it read. Auto memory off
+   (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), and the arms take turns. A run with no proof isn't scored.
 8. **A fixture both runs pass measures nothing.** If the baseline finds everything too, the fixture is
    too easy, not the skills useless. Plant what the skills' own tests found (a bug a careful reviewer
    without them misses), and two-file findings that need the Dockerfile read with the code.
@@ -85,6 +88,8 @@ plausible-but-wrong answer would do. Traps are the valuable half; anyone can wri
    - **Measure the noise floor once per fixture:** two arms of the same harness at the same ref
      (`proven-a`, `proven-b`), then `gate.py noise scores.json proven-a proven-b`. A later difference
      no bigger than the floor is reported as "not shown", never as a gain or a loss.
+   - **No report says it saved time, tokens or money without a baseline that was measured:** the same work, run
+     without the harness, in the same round. What a story took (`session_report.py --story`) is a cost, not a saving.
 
 ## Fix evals and the gate
 

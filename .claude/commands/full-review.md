@@ -16,7 +16,8 @@ branch, a merge request or "my changes"), it reviews **the change**, and everyth
 mode:
 
 1. **Get the change, read-only.** The base is the branch the change merges into (`origin/main` unless the
-   developer names another). This includes uncommitted work and new files not added to git yet, writes
+   developer names another; for a story with a ledger, the `since` commit `next_step.py KEY --json` gives, so a
+   story on top of another is reviewed without the one below). This includes uncommitted work and new files not added to git yet, writes
    UTF-8, and works in PowerShell and bash:
    ```
    python ~/.claude/skills/test-coverage/scripts/change_diff.py --base origin/main --out change.diff
@@ -102,6 +103,12 @@ dotnet list package --deprecated
   moderate → **Warning**; low/deprecated → **Suggestion**
 - This is informational — `/full-review` reports the findings but never changes package versions.
   Point to `/security-scan` for the full audit and to a manual `dotnet add package` upgrade as the fix.
+
+**Run each Critical's and Warning's case before it goes in the report.** A reviewer names one (the input or the
+state, what the code does, what it should do). Run it: a throwaway test or a command in a scratch copy of the
+repo, never in this tree, or a read of the lines when nothing can be run, and write what it showed beside the
+finding. A case that doesn't happen drops the finding. One that couldn't be shown goes under **Not proven**, with
+why, not in the severity lists. In a story with a ledger, the fresh agent does this (`story-flow`).
 
 Consolidate findings into a single report with severity levels:
 - **Critical** (must fix before merge)
