@@ -153,12 +153,43 @@ class TheRequest(Small):
         self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
         self.assertIn("src/Consents/ConsentText.cs", json.dumps(self.saved("DEMO-1")["size"]["accepted"]))
 
+    def test_a_team_whose_stories_are_high_risk_keeps_that_for_the_full_flow(self):
+        # Forced by the request
+        self.start("a.sql", "x", "--full-risk", "high")
+        self.assertEqual(("high", "normal"), (self.saved("DEMO-1")["risk"], self.saved("DEMO-1")["style"]["style"]))
+        # Small, and the developer wants it all
+        self.setUp()
+        self.start(LIST, "x", "--full-risk", "high")
+        self.assertEqual("normal", self.saved("DEMO-1")["risk"])
+        self.ledger("size", "DEMO-1", "full", "--decision", "do it all")
+        self.assertEqual(("high", "normal"), (self.saved("DEMO-1")["risk"], self.saved("DEMO-1")["style"]["style"]))
+        self.assertIn("risk raised in prepare: high by default on the full flow; do it all", self.ledger("show", "DEMO-1").stdout)
+        # And a story nobody said that for keeps its risk
+        self.setUp()
+        self.start()
+        self.ledger("size", "DEMO-1", "full", "--decision", "do it all")
+        self.assertEqual("normal", self.saved("DEMO-1")["risk"])
+
+    def test_story_a_risk_only_the_request_names_is_asked_about(self):
+        # Given a one-file change whose path and title say nothing, and a text that lets a guardian book for a dependent
+        text = self.repo.parent / (self.repo.name + ".md")
+        self.addCleanup(text.unlink)
+        text.write_text("\ufeffA patient books for a dependent, or their guardians do. الحجز للتابعين.\n", encoding="utf-8")
+        step = self.start(LIST, "Book a visit", "--request", str(text))
+        self.assertIn("the request has the words 'dependent', 'guardian'", step["question"])
+        self.ledger("size", "DEMO-1", "small", "--decision", "yes")
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        # And a text with none says nothing
+        self.setUp()
+        text.write_text("Show the clinic's name\n", encoding="utf-8")
+        self.assertIn("nothing on a high-risk path", self.start(LIST, "x", "--request", str(text))["question"])
+
     def test_a_risky_word_in_the_title_is_asked_about_too(self):
         self.assertIn("the title has the word 'refund'", self.start(LIST, "Show the refund date")["question"])
 
     def test_three_files_are_small_and_tests_and_docs_dont_count(self):
-        step = self.start("a.cs, b.cs, c.cs, tests/X.Tests/ATests.cs, tests/X.Tests/BTests.cs, README.md")
-        self.assertIn("3 production files", step["question"])
+        step = self.start("a.cs, b.cs, c.cs, tests/X.Tests/ATests.cs, tests/X.Tests/BTests.cs, README.md, docs/payments/refunds.puml")
+        self.assertIn("3 production files (a.cs, b.cs, c.cs), nothing on a high-risk path", step["question"])
 
 
 class TheChange(Small):

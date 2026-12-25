@@ -16,7 +16,8 @@ changed since the base branch (committed, staged, or not yet added) and names th
 
 Test files and the harness's own `.claude/` folder don't count: a test named after the refunds is not a
 change to them. The floor only raises: next_step.py asks the session to record it with
-`ledger.py risk KEY high --why "..."`, and the ledger refuses to lower a risk once it is high.
+`ledger.py risk KEY high --why "..."`. Only the developer lowers it, in their words, and never for a `.sql` file, a
+migration or a listed path.
 """
 from __future__ import annotations
 
@@ -67,29 +68,45 @@ def changed_files(repo: Path, base: str | None, tip: str | None = None) -> list[
     return sorted(f for f in files if f)
 
 
-def own_list(repo: Path) -> list[str]:
-    """The repo's list and the installed harness's, one piece of a path per line."""
+def own_list(repo: Path, base: str | None = None) -> list[str]:
+    """The repo's list and the installed harness's, one piece of a path per line. The base's copy of the repo's list
+    counts too, so a branch can add a path and can't take one off."""
     pieces: list[str] = []
+    texts = [git(repo, "show", f"{base}:{OWN_LIST.as_posix()}")[1]] if base else []
     for path in dict.fromkeys((repo / OWN_LIST, HARNESS / LIST_NAME, *sorted(HARNESS.glob(f"*/{LIST_NAME}")))):
         if path.exists():
-            lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8-sig").splitlines())  # no-mutate: [0] is the same for any maxsplit
-            pieces += [line.lower() for line in lines if line]
-    return pieces
+            texts.append(path.read_text(encoding="utf-8-sig"))
+    for text in texts:
+        lines = (line.split("#", 1)[0].strip() for line in text.lstrip("\ufeff").splitlines())  # no-mutate: [0] is the same for any maxsplit
+        pieces += [line.lower() for line in lines if line]
+    return list(dict.fromkeys(pieces))
 
 
-def is_risky(path: str, extra: list[str]) -> bool:
+def risky_word(word: str) -> str | None:
+    """The high-risk word this is, without its plural s."""
+    return word.lower().removesuffix("s") if RISKY_WORD.fullmatch(word.lower()) else None
+
+
+def reason(path: str, extra: list[str]) -> tuple[str, str] | None:
+    """Why a path is high risk: ("forced", ...) whoever looks at it, or ("word", the word) for a person to judge."""
     if path.startswith(".claude/") or TEST_PATH.search(path):
-        return False
-    if path.lower().endswith(".sql") or any(piece in path.lower() for piece in extra):
-        return True
-    return any(RISKY_WORD.fullmatch(w.lower()) for segment in path.split("/") for w in WORDS.findall(segment))
+        return None
+    if path.lower().endswith(".sql"):
+        return "forced", "a SQL file"
+    piece = next((p for p in extra if p in path.lower()), None)
+    if piece:
+        return "forced", f"on {LIST_NAME} ({piece})"
+    words = [w for segment in path.split("/") for part in WORDS.findall(segment) if (w := risky_word(part))]
+    if "migration" in words:
+        return "forced", "a migration"
+    return ("word", words[0]) if words else None
 
 
 def floor(repo: Path, base: str | None = None, tip: str | None = None) -> dict:
     """{"risk": "high"|"normal", "files": the high-risk files, "base": what they were compared with}."""
     base = base or find_base(repo)
-    extra = own_list(repo)
-    risky = [f for f in changed_files(repo, base, tip) if is_risky(f, extra)]
+    extra = own_list(repo, base)
+    risky = [f for f in changed_files(repo, base, tip) if reason(f, extra)]
     return {"risk": "high" if risky else "normal", "files": risky, "base": base}
 
 

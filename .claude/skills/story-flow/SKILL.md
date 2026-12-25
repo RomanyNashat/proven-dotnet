@@ -7,7 +7,8 @@ version: 1.0.0
 # A story from start to MR
 
 For a story with more than a few lines of behaviour: "work on PROJ-123", "pick up the story", "where was
-I on this story". A small change (under 50 lines, one file) skips all this.
+I on this story". A change that looks small (3 production files or fewer) starts with `--touches` and may take
+the short path below: small goes by the risk, not by the number of lines.
 
 The main session runs it. Nothing decides on its own: `next_step.py` reads the story's ledger and says one
 step, the main session does it, records the result with `ledger.py`, and asks again. Between stages it
@@ -29,6 +30,28 @@ python $S/next_step.py PROJ-123                                           # what
 
 One agent writes the code. Running agents side by side is for reading, review and checks: writers
 working at once make choices the others don't know about.
+
+## The short path
+
+```bash
+python $S/ledger.py start PROJ-123 --title "Show the clinic's name" --from origin/main \
+  --touches "src/Visits/VisitList.cs" --request .qa/story.md
+```
+
+`small_story.py` looks at the files, the title and the story's text (`--request`), and `next_step.py` asks the developer with the reason, before
+anything is skipped. On their yes (`ledger.py size PROJ-123 small --decision "..."`): the test first and the code
+(`tdd-guide`), who calls what changed (`find_callers`, recorded with `ledger.py callers`), one read of the change
+by the session, then "commit it?". The ledger, the three-tries stop and QA's pass on the task are the same.
+
+- **Always the full flow,** nobody asked: a high-risk story, more than 3 production files, a `.sql` file, a
+  migration, a path on a `high-risk-paths.txt` (the base branch's copy counts).
+- **The developer's call:** a word such as payment, consent or auth in a path, the title or the story's text, or code called from
+  more than 3 production files outside the change.
+- The change is looked at again at every step. If it grew into the first list, the session records
+  `size KEY full --why` and starts at the story check, keeping the code. A story never comes back from the full
+  flow. If it reached the second list, the developer is asked again.
+- Roslyn not there: `ledger.py callers KEY --not-checked "why"`, and the last question says so.
+- `small_story.py --since <ref> --tip <ref>` says what it would have said about an old change, and writes nothing.
 
 ## Recording
 
@@ -98,7 +121,9 @@ python $S/ledger.py agent PROJ-123 done tdd-guide                 # only if a fi
   token, secret or migration path, a `.sql` file, or a path in the repo's `.claude/high-risk-paths.txt` or
   the installed harness's `high-risk-paths.txt` (a layer ships its domain's words in its `files/`), is
   told to record `ledger.py risk KEY high --why "touches ..."` first, and `adversary` writes the abuse
-  cases before the next task. Test files don't count. The ledger refuses to lower a risk once it is high.
+  cases before the next task. Test files don't count. Only the developer lowers a risk, with the reason and
+  their words (`ledger.py risk KEY normal --why "..." --decision "..."`), and never for a `.sql` file, a migration
+  or a listed path. A risky file added later raises it again.
 - **The build can start in a fresh session.** At "Build it?" the ledger already holds the story, the
   answers and the red tests, so a new session (`/wake-up`) starts the build with an empty context instead of
   one full of the prepare stage.

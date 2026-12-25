@@ -15,7 +15,18 @@ The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out 
     ledger.py style KEY minimal|normal --why "..."   the build style (minimal by default, normal for high risk)
     ledger.py note KEY --approach "..." --touches "src/Visits/, ..." --risks "..." --wont "..." --proof "..."
                                                      the five-line tech note before the build
-    ledger.py risk KEY high --why "..."              raise the risk (the files the branch touches); never lowered
+    ledger.py risk KEY high --why "..."              raise the risk (the files the branch touches)
+    ledger.py risk KEY normal --why "..." --decision "the developer's words"
+                                                     only the developer lowers it, and never for a .sql file, a
+                                                     migration or a path on high-risk-paths.txt
+    ledger.py start KEY --title "..." --touches "a.cs, b.cs" [--request story.md]
+                                                     a change that looks small: the files it will change, for the
+                                                     short path (small_story.py); with --full-risk high, a story
+                                                     that ends on the full flow is high risk
+    ledger.py size KEY small --decision "the developer's words" [--criteria AC1,AC2]
+    ledger.py size KEY full --decision "..." | --why "..."
+    ledger.py callers KEY "Visit.Cancel=src/A.cs,src/B.cs" ... | --not-checked "why"
+                                                     who calls each member a small story changed (find_callers)
     ledger.py stage KEY prepare|build|review|done --decision "the developer's answer"
     ledger.py task KEY add T1 "title" --criteria AC1,AC2
     ledger.py task KEY attempt T1 --result pass|fail --evidence "..."
@@ -46,7 +57,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: run as a script, its folder is already on the path, so the slot doesn't matter
 import commit_guard  # noqa: E402
+import small_story  # noqa: E402
 import stories  # noqa: E402
+from risk_floor import find_base, floor, own_list, reason  # noqa: E402
 
 STAGES = ("prepare", "build", "review", "done")
 VERDICTS = ("READY", "NEEDS WORK", "NOT READY")
@@ -129,6 +142,84 @@ def starts(repo: Path, args: argparse.Namespace) -> dict:
         sys.exit(f"ledger: {wrong}")
 
 
+def read_from(repo: Path, data: dict) -> tuple[str | None, str | None]:
+    """Where the story's change starts, and its last commit when its branch isn't the one checked out."""
+    if "branch" not in data:
+        return find_base(repo), None
+    clone = stories.Clone(repo)
+    return clone.start(data) or find_base(repo), clone.tip(data) if clone.away(data) else None
+
+
+def resize(repo: Path, data: dict, args: argparse.Namespace) -> None:
+    """The developer's answer about the short path, or the change's own: it never comes back from the full flow."""
+    size = data.get("size")
+    if not size:
+        sys.exit(f"ledger: {data['key']} didn't say what it touches: only a story started with --touches can be small")
+    if args.size == "full":
+        if not (args.decision or args.why):
+            sys.exit("ledger: say why with --why, or the developer's words with --decision")
+        if size["size"] != "full":
+            data["size"] = {**size, "size": "full", "why": args.why or args.decision, "before": data["tasks"]}
+            if data["stage"] != "prepare":
+                data["decisions"].append({"from": data["stage"], "to": "prepare", "decision": f"the full flow: {args.why or args.decision}",
+                                          "at": tick(data)})
+                data.update(stage="prepare", tasks=[])
+                data["steps"]["prepare"] = []
+            if size.get("full_risk") == "high" and data["risk"] != "high":
+                raise_risk(data, f"high by default on the full flow; {args.why or args.decision}")
+        return
+    if size["size"] == "full":
+        sys.exit(f"ledger: {data['key']} is on the full flow ({size['why']}) and never goes back to the short path")
+    if not args.decision:
+        sys.exit('ledger: the short path is the developer\'s call: add --decision "what they said"')
+    found = small_story.of_story(repo, data, *read_from(repo, data))
+    if found["forced"]:
+        sys.exit(f"ledger: it can't be small: {'; '.join(found['forced'])}")
+    data["size"] = {**size, "size": "small", "decision": args.decision,
+                    "accepted": sorted({*size.get("accepted", []), *found["asked"]})}
+    if data["stage"] == "prepare":
+        data["decisions"].append({"from": "prepare", "to": "build", "decision": args.decision, "at": tick(data)})
+        data["stage"] = "build"
+        data["steps"]["build"] = []
+        data["tasks"] = [{"id": "T1", "title": data["title"], "criteria": listed(args.criteria), "attempts": [], "qa": []}]
+
+
+def listed(text: str | None) -> list[str]:
+    return [part.strip() for part in (text or "").split(",") if part.strip()]
+
+
+def called_by(entries: list[str]) -> dict[str, list[str]]:
+    members = {}
+    for entry in entries:
+        member, found, paths = entry.partition("=")
+        if not found:
+            sys.exit(f'ledger: "{entry}": write each member as "Visit.Cancel=src/A.cs,src/B.cs", with nothing after = when nobody calls it')
+        members[member.strip()] = [p.replace("\\", "/") for p in listed(paths)]
+    return members
+
+
+def raise_risk(data: dict, why: str) -> None:
+    data["risk"] = "high"
+    data["risk_raised"] = {"why": why, "stage": data["stage"], "at": tick(data)}
+    if (data.get("style") or {}).get("why", "").startswith("the default"):
+        data["style"] = {"style": "normal", "why": "the default for a high-risk story (raised)"}
+
+
+def lower(repo: Path, data: dict, args: argparse.Namespace) -> None:
+    if not args.decision:
+        sys.exit('ledger: only the developer lowers a risk: add --decision "what they said"')
+    since, tip = read_from(repo, data)
+    files, paths = floor(repo, since, tip)["files"], own_list(repo, since)
+    forced = [f"{f} is {why[1]}" for f in files if (why := reason(f, paths))[0] == "forced"]
+    if forced:
+        sys.exit(f"ledger: this risk can't be lowered: {'; '.join(forced)}")
+    data["risk"] = "normal"
+    data.pop("risk_raised", None)
+    data["risk_lowered"] = {"why": args.why, "decision": args.decision, "stage": data["stage"], "files": files, "at": tick(data)}
+    if (data.get("style") or {}).get("why", "").startswith("the default"):
+        data["style"] = {"style": "minimal", "why": "the default for a normal-risk story (lowered)"}
+
+
 def own_branch(repo: Path, data: dict) -> None:
     """A story started before its branch was cut takes the branch it is on once there is one."""
     others = (*stories.BASES, "", (data.get("base") or {}).get("ref"))
@@ -148,14 +239,25 @@ def run(args: argparse.Namespace) -> int:
         path = ledger_path(repo, key)
         if path.exists():
             sys.exit(f"ledger: {key} is already started; `ledger.py show {key}`")
-        style = {"style": "normal", "why": "the default for a high-risk story"} if args.risk == "high" else \
-            {"style": "minimal", "why": "the default: a change to what's there"}
         branch = stories.current_branch(repo)
         place = {} if branch is None else {"branch": branch}  # a folder with no commits has nowhere to start from
         if args.from_ref or args.on or args.branch:
             place["base"] = starts(repo, args)
         if args.epic:
             place["epic"] = args.epic
+        if args.touches:
+            place["size"] = {"size": "offered", "touches": [p.replace("\\", "/") for p in listed(args.touches)]}
+            if args.request:
+                place["size"]["request"] = small_story.risky_words(Path(args.request).read_text(encoding="utf-8-sig"))
+            since = (place.get("base") or {}).get("commit") or find_base(repo)
+            forced = small_story.of_story(repo, {**place, "title": args.title, "risk": args.risk}, since)["forced"]
+            if args.full_risk:
+                place["size"]["full_risk"] = args.full_risk
+            if forced:
+                place["size"].update(size="full", why="; ".join(forced))
+                args.risk = args.full_risk or args.risk
+        style = {"style": "normal", "why": "the default for a high-risk story"} if args.risk == "high" else \
+            {"style": "minimal", "why": "the default: a change to what's there"}
         save(repo, key, {"key": key, "title": args.title, **place, "risk": args.risk, "style": style, "stage": "prepare", "steps": {},
                          "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})  # no-mutate: the clock only orders events: any start keeps the order
         exclude_from_git(repo)
@@ -207,11 +309,15 @@ def run(args: argparse.Namespace) -> int:
         if args.risk == data["risk"]:
             return 0
         if args.risk == "normal":
-            sys.exit(f"ledger: {key} is high risk and a risk is never lowered: what made it high is still in the change")
-        data["risk"] = "high"
-        data["risk_raised"] = {"why": args.why, "stage": data["stage"], "at": tick(data)}
-        if (data.get("style") or {}).get("why", "").startswith("the default"):
-            data["style"] = {"style": "normal", "why": "the default for a high-risk story (raised)"}
+            lower(repo, data, args)
+        else:
+            raise_risk(data, args.why)
+    elif args.command == "size":
+        resize(repo, data, args)
+    elif args.command == "callers":
+        if bool(args.members) == bool(args.not_checked):
+            sys.exit('ledger: name each member and who calls it, or --not-checked "why"')
+        data["callers"] = {"members": called_by(args.members), "not_checked": args.not_checked, "at": tick(data)}
     elif args.command == "api":
         data["api"] = {"changes": args.answer == "changes", "why": args.why}
         tick(data)
@@ -231,7 +337,7 @@ def run(args: argparse.Namespace) -> int:
             if any(t["id"] == args.id.upper() for t in data["tasks"]):
                 sys.exit(f"ledger: {args.id} is already there")
             data["tasks"].append({"id": args.id.upper(), "title": args.text or "", "criteria":
-                                  [c.strip() for c in (args.criteria or "").split(",") if c.strip()],
+                                  listed(args.criteria),
                                   "attempts": [], "qa": []})
         else:
             task = find_task(data, args.id)
@@ -267,6 +373,12 @@ def run(args: argparse.Namespace) -> int:
                       f"won't: {n['wont']} | proof: {n['proof']}")
             if data.get("risk_raised"):
                 print(f"  risk raised in {data['risk_raised']['stage']}: {data['risk_raised']['why']}")
+            if data.get("risk_lowered"):
+                low = data["risk_lowered"]
+                print(f"  risk lowered in {low['stage']}: {low['why']} ({low['decision']})")
+            if data.get("size"):
+                size = data["size"]
+                print(f"  size {size['size']}: {size.get('why') or size.get('decision') or 'waiting for the developer'}")
             for t in view["tasks"]:
                 print(f"  {t['id']} {t['state']}: {t['title']} ({', '.join(t['criteria'])}), {len(t['attempts'])} attempts")
             for q in data["questions"]:
@@ -332,7 +444,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("start"); s.add_argument("key"); s.add_argument("--title", required=True)
     s.add_argument("--risk", choices=("normal", "high"), default="normal")
-    s.add_argument("--epic")
+    s.add_argument("--epic"); s.add_argument("--touches")
+    s.add_argument("--request", help="the file with the story's text, for its high-risk words")
+    s.add_argument("--full-risk", choices=("normal", "high"))
     b = sub.add_parser("base"); b.add_argument("key")
     for place in (s, b):
         place.add_argument("--from", dest="from_ref", metavar="REF"); place.add_argument("--on", metavar="KEY")
@@ -347,7 +461,10 @@ def main(argv: list[str] | None = None) -> int:
     for field in NOTE_FIELDS:
         s.add_argument(f"--{field}", required=True)
     s = sub.add_parser("risk"); s.add_argument("key"); s.add_argument("risk", choices=("normal", "high"))
-    s.add_argument("--why", required=True)
+    s.add_argument("--why", required=True); s.add_argument("--decision")
+    s = sub.add_parser("size"); s.add_argument("key"); s.add_argument("size", choices=("small", "full"))
+    s.add_argument("--decision"); s.add_argument("--why"); s.add_argument("--criteria")
+    s = sub.add_parser("callers"); s.add_argument("key"); s.add_argument("members", nargs="*"); s.add_argument("--not-checked")
     s = sub.add_parser("api"); s.add_argument("key"); s.add_argument("answer", choices=("changes", "none"))
     s.add_argument("--why", required=True)
     s = sub.add_parser("stage"); s.add_argument("key"); s.add_argument("to", choices=STAGES); s.add_argument("--decision")

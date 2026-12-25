@@ -31,11 +31,12 @@ STORY = ".claude/skills/story-flow/scripts"
 # Each gate and its tests, as `unittest discover` folders and file patterns (the test files import their
 # neighbours, so they run the way CI runs them).
 TARGETS = {
-    # The starting point's tests first: they are the ones that see its lines, and the first to fail ends the run.
-    f"{STORY}/ledger.py": [("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
-    f"{STORY}/next_step.py": [("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
+    # The tests of the newest lines first: the first to fail ends the run.
+    f"{STORY}/ledger.py": [("tests/storyflow", "test_small_story.py"), ("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
+    f"{STORY}/next_step.py": [("tests/storyflow", "test_small_story.py"), ("tests/storyflow", "test_starting_point.py"), ("tests/storyflow", "test_*.py")],
     f"{STORY}/risk_floor.py": [("tests/storyflow", "test_risk_floor.py"), ("tests/storyflow", "test_starting_point.py")],
     f"{STORY}/stories.py": [("tests/storyflow", "test_starting_point.py")],
+    f"{STORY}/small_story.py": [("tests/storyflow", "test_small_story.py")],
     f"{STORY}/epic_status.py": [("tests/storyflow", "test_starting_point.py")],
     f"{STORY}/commit_guard.py": [("tests/storyflow", "test_commit_guard.py"), ("tests/storyflow", "test_agents_at_work.py")],
     f"{STORY}/review_verdict.py": [("tests/storyflow", "test_review_verdict.py")],

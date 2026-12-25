@@ -3,6 +3,16 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.154 — a small story goes by its risk, not its size
+- "Under 50 lines, one file" no longer skips the whole flow. A story started with `ledger.py start --touches "a.cs"` is
+  looked at by `small_story.py`; if it is small, and the developer says yes with the reason in front of them, it takes a
+  short path: the test first and the code, who calls it, one read of the change, then "commit it?".
+- Always the full flow: a high-risk story, more than 3 production files, a `.sql` file, a migration, or a path on
+  `high-risk-paths.txt`, read from the base branch too, so a branch can't take a path off the list.
+- The developer's call: a word such as payment or consent in a path, the title or the story's text, or code many other files call.
+- The change is checked again at every step and only gets stricter.
+- The developer can lower a risk that a word raised, with a written reason; the session can't do it by itself.
+
 ## 0.3.153 — stories that depend on each other
 - A story's first question is now where it starts: the branch it goes into, or another story's branch. The answer is
   kept in the ledger (`ledger.py base KEY --from origin/main | --on PROJ-122`). A story already in progress isn't asked.

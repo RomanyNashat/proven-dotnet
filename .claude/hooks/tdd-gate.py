@@ -69,7 +69,7 @@ GREEN = re.compile(r"\bPassed!|\bTest Run Successful\b")
 COMPILE_ERROR = known_failures.COMPILE_ERROR
 KNOWN_LIST = known_failures.LIST
 EDITS = {"Write", "Edit", "MultiEdit"}
-LEDGER_WRITE = re.compile(r"\bledger\.py\b[^|;&\n]*?\s(?:start|step|question|api|note|risk|stage|task|verdict)\s+(?P<key>[\w-]+)"
+LEDGER_WRITE = re.compile(r"\bledger\.py\b[^|;&\n]*?\s(?:start|base|epic|size|callers|step|question|api|note|style|risk|stage|task|verdict)\s+(?P<key>[\w-]+)"
                           r"|\breview_verdict\.py\b[^|;&\n]*--record\s+(?P<recorded>[\w-]+)")
 TASK_TOOLS = {"TaskCreate", "TaskUpdate", "TodoWrite"}
 REVIEWERS = {"code-reviewer"}
@@ -382,16 +382,25 @@ def done(event: dict, state: dict) -> int:
     return story_gate(event, state) or review_gate(event) or task_list_gate(event)
 
 
-def stories_not_ready(cwd: str) -> list[str]:
-    """Each story in the repo whose ledger isn't at READY or done, with its next step."""
-    root = known_failures.repo_root(cwd) or (Path(cwd) if cwd else None)
+def story_flow():
+    """The skill's next_step module; None when the skill isn't there."""
     scripts = Path(__file__).resolve().parent.parent / "skills" / "story-flow" / "scripts"
-    if not root or not (root / ".claude" / "story").is_dir() or not scripts.is_dir():
-        return []
-    sys.path.insert(0, str(scripts))  # no-mutate: sys.path order
+    if not scripts.is_dir():
+        return None
+    if str(scripts) not in sys.path:  # no-mutate: a second entry changes nothing
+        sys.path.insert(0, str(scripts))  # no-mutate: sys.path order
     try:
         import next_step  # noqa: PLC0415  (the skill ships with the hooks; a missing one just skips this)
     except ImportError:
+        return None
+    return next_step
+
+
+def stories_not_ready(cwd: str) -> list[str]:
+    """Each story in the repo whose ledger isn't at READY or done, with its next step."""
+    root = known_failures.repo_root(cwd) or (Path(cwd) if cwd else None)
+    next_step = story_flow()
+    if not root or not (root / ".claude" / "story").is_dir() or not next_step:
         return []
     found = []
     for path in sorted((root / ".claude" / "story").glob("*/ledger.json")):
@@ -401,7 +410,7 @@ def stories_not_ready(cwd: str) -> list[str]:
         except (OSError, ValueError, KeyError, SystemExit):
             continue
         latest = [v for v in data.get("verdicts", []) if v["at"] > max((d["at"] for d in data.get("decisions", [])), default=0)]  # no-mutate: a verdict comes after a decision
-        if data["stage"] == "done" or (data["stage"] == "review" and latest and latest[-1]["verdict"] == "READY"):
+        if data["stage"] == "done" or step.get("ready") or (data["stage"] == "review" and latest and latest[-1]["verdict"] == "READY"):
             continue
         what = {"run": f"run {' and '.join(step['agents'])}" + (f" on {step['task']}" if step["task"] else ""),
                 "ask": f"ask: {step['question']}", "escalate": f"escalate {step['task']}"}.get(step["action"], step["action"])
@@ -462,10 +471,27 @@ def task_list_gate(event: dict) -> int:
     return 2
 
 
+def read_on_the_short_path(cwd: str) -> bool:
+    """Is this branch a small story that is ready? It was read once by the session (story-flow), with no reviewer agents."""
+    root, next_step = known_failures.repo_root(cwd) or Path(cwd or "."), story_flow()
+    if not next_step:
+        return False
+    for path in (root / ".claude" / "story").glob("*/ledger.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            if data.get("branch") == next_step.current_branch(root) and next_step.next_step(root, data["key"], warn=False).get("ready"):  # no-mutate: the warnings are not read here, only slower
+                return True
+        except (OSError, ValueError, KeyError, SystemExit):
+            continue
+    return False
+
+
 def review_gate(event: dict) -> int:
     path = review_path(event)
     review = load_review(path)
     if not review["unreviewed"] or review["reminded"] or not HANDOVER.search(last_answer(event.get("transcript_path"))):
+        return 0
+    if read_on_the_short_path(event.get("cwd") or ""):
         return 0
     save(path, {**review, "reminded": True})
     print("Review gate: this answer hands over push commands or an MR, and production C# changed since "
