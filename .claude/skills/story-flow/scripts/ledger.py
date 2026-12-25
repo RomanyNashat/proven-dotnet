@@ -249,8 +249,7 @@ def run(args: argparse.Namespace) -> int:
             place["size"] = {"size": "offered", "touches": [p.replace("\\", "/") for p in listed(args.touches)]}
             if args.request:
                 place["size"]["request"] = small_story.risky_words(Path(args.request).read_text(encoding="utf-8-sig"))
-            since = (place.get("base") or {}).get("commit") or find_base(repo)
-            forced = small_story.of_story(repo, {**place, "title": args.title, "risk": args.risk}, since)["forced"]
+            forced = small_story.of_story(repo, {**place, "title": args.title, "risk": args.risk}, None)["forced"]
             if args.full_risk:
                 place["size"]["full_risk"] = args.full_risk
             if forced:

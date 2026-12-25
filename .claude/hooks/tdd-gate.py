@@ -473,9 +473,9 @@ def task_list_gate(event: dict) -> int:
 
 def read_on_the_short_path(cwd: str) -> bool:
     """Is this branch a small story that is ready? It was read once by the session (story-flow), with no reviewer agents."""
-    root, next_step = known_failures.repo_root(cwd) or Path(cwd or "."), story_flow()
-    if not next_step:
-        return False
+    root, next_step = known_failures.repo_root(cwd), story_flow()
+    if not root or not next_step:
+        return False  # no-mutate: a repo with no story-flow skill, which these tests always have
     for path in (root / ".claude" / "story").glob("*/ledger.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))

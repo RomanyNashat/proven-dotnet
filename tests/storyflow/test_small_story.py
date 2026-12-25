@@ -47,24 +47,45 @@ class ThePath(Small):
         self.ledger("size", "DEMO-1", "small", "--decision", "yes, the short path")
         step = self.next("DEMO-1")
         self.assertEqual((["tdd-guide"], "T1", "minimal"), (step["agents"], step["task"], step["style"]))
-        self.assertEqual("completed", self.item("short path"))
+        self.assertEqual(("completed", "in_progress", "pending"), (self.item("short path"), self.item("the test first"), self.item("Who calls")))
         self.write(**{LIST: "class VisitList { }\n", "tests/Visits.Tests/VisitListTests.cs": "class T { }\n"})
         self.passed()
         # Then who calls what changed, then one read of the change, then the developer
         step = self.next("DEMO-1")
         self.assertEqual(("run", ["callers"]), (step["action"], step["agents"]))
         self.assertIn("find_callers", step["why"])
+        self.assertEqual(("completed", "in_progress", "pending"), (self.item("the test first"), self.item("Who calls"), self.item("One read")))
         self.ledger("callers", "DEMO-1", "VisitList.Show=src/Visits/VisitScreen.cs,tests/Visits.Tests/VisitListTests.cs")
         step = self.next("DEMO-1")
         self.assertEqual((["small-review"], "T1"), (step["agents"], step["task"]))
+        self.assertEqual(("completed", "in_progress", "pending"), (self.item("Who calls"), self.item("One read"), self.item("open the MR")))
         self.ledger("task", "DEMO-1", "qa", "T1", "--result", "pass", "--evidence", "AC1 fails without the name")
         step = self.next("DEMO-1")
         self.assertEqual("ask", step["action"])
         self.assertIn("still small: 1 production file (src/Visits/VisitList.cs), called from 1 other", step["question"])
         self.assertIn("Commit it and open the MR?", step["question"])
-        self.assertEqual("in_progress", self.item("open the MR"))
+        self.assertEqual(("completed", "in_progress"), (self.item("One read"), self.item("open the MR")))
         shown = self.ledger("show", "DEMO-1").stdout
         self.assertIn("size small: yes, the short path", shown)
+        self.ledger("stage", "DEMO-1", "done", "--decision", "merged")
+        self.assertEqual({"completed"}, {t["status"] for t in self.next("DEMO-1")["todos"]})
+
+    def test_where_it_starts_is_asked_before_the_short_path(self):
+        self.git("switch", "-q", "-c", MOVE)
+        self.ledger("start", "DEMO-1", "--title", "x", "--touches", LIST)
+        self.assertIn("Where does DEMO-1 start from", self.next("DEMO-1")["question"])
+        self.ledger("base", "DEMO-1", "--from", "main")
+        self.assertIn("looks small", self.next("DEMO-1")["question"])
+
+    def test_a_small_story_on_top_of_a_big_one_stays_small(self):
+        self.story("DEMO-1", MOVE, "--from", "main", **{"db/V1.sql": "x\n"})
+        self.git("switch", "-q", "-c", "feature/DEMO-2/label")
+        self.ledger("start", "DEMO-2", "--title", "Label", "--on", "DEMO-1", "--touches", LIST)
+        for decision in ("yes", "still yes"):
+            self.ledger("size", "DEMO-2", "small", "--decision", decision)
+        self.assertEqual(["tdd-guide"], self.next("DEMO-2")["agents"])
+        self.ledger("risk", "DEMO-2", "high", "--why", "x")
+        self.ledger("risk", "DEMO-2", "normal", "--why", "x", "--decision", "lower it")
 
     def test_a_story_that_doesnt_say_what_it_touches_takes_the_full_flow(self):
         self.git("switch", "-q", "-c", MOVE)
@@ -210,6 +231,8 @@ class TheChange(Small):
         # And the full flow starts from its first step, with the work done so far kept
         after = self.saved("DEMO-1")
         self.assertEqual(("prepare", []), (after["stage"], after["tasks"]))
+        self.assertEqual("src/Data/Migrations/AddName.cs is a migration", after["size"]["why"])
+        self.assertEqual("the full flow: src/Data/Migrations/AddName.cs is a migration", after["decisions"][-1]["decision"])
         self.assertEqual("VisitListTests green", after["size"]["before"][0]["attempts"][0]["evidence"])
         self.assertEqual(["story-check"], self.next("DEMO-1")["agents"])
 
@@ -316,6 +339,7 @@ class Silent(Small):
         self.assertEqual("ask: src/Payments/P.cs has the word 'payment'\n", self.said("--since", "HEAD~1", "--tip", "HEAD"))
         self.assertEqual("full", json.loads(self.said("--since", "HEAD~3", "--tip", "HEAD", "--json"))["verdict"])
         self.assertEqual("ask", json.loads(self.said("--since", "HEAD~3", "--tip", "HEAD~2", "--title", "Cancel a consent", "--json"))["verdict"])
+        self.assertNotEqual(0, self.run_script("small_story.py", ok=False).returncode)
         self.assertEqual(before, self.git("status", "--porcelain"))
         self.assertFalse((self.repo / ".claude" / "story").exists())
 

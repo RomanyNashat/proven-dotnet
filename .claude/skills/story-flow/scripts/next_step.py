@@ -227,11 +227,11 @@ def small(data: dict, found: dict) -> dict:
                     command=f'ledger.py size {key} full --why "{why}"')
     task = data["tasks"][0]
     state, callers = task_state(task), data.get("callers") or {}
-    tried = max((a["at"] for a in task["attempts"]), default=0)
+    tried = max((a["at"] for a in task["attempts"]), default=0)  # no-mutate: read only once there is an attempt
     if found["open"]:
         return step("ask", f"the change reached something the first yes didn't cover: {answers}",
                     question=f"{key} is on the short path, and {'; '.join(found['open'])}. Stay on it, or go to the full flow?")
-    if state == "awaiting QA" and callers.get("at", 0) < tried:
+    if state == "awaiting QA" and callers.get("at", 0) < tried:  # no-mutate: an attempt is never the first event, so 0 and 1 are both before it
         return step("run", "who calls what changed: `changed_members.py --since <since>` (test-design) lists the members, `find_callers` "
                     f'(proven-roslyn) says who calls each; record them with `ledger.py callers {key} "Type.Member=path,path"`, or '
                     "`--not-checked \"why\"` when Roslyn isn't there", ["callers"], task=task["id"])
@@ -250,7 +250,8 @@ def small(data: dict, found: dict) -> dict:
 def small_todos(data: dict, now: dict) -> list[tuple]:
     task = data["tasks"][0] if data["tasks"] else None
     state, yes = task_state(task) if task else "to do", data["size"]["size"] == "small"
-    checked = bool(task) and (data.get("callers") or {}).get("at", 0) > max((a["at"] for a in task["attempts"]), default=0)
+    last = max((a["at"] for a in task["attempts"]), default=0) if task else 0  # no-mutate: nobody records callers before an attempt
+    checked = bool(task) and (data.get("callers") or {}).get("at", 0) > last
     done = state == "done"
     return [("size", "Waiting on you: the short path?", "Waiting for the short path's answer", yes and now["action"] != "record"),
             ("T1", f"T1: {data['title']}, the test first", "Building it", state in ("awaiting QA", "done")),
@@ -259,18 +260,20 @@ def small_todos(data: dict, now: dict) -> list[tuple]:
             ("go-mr", "Waiting on you: commit it and open the MR?", "Waiting for the developer", data["stage"] == "done")]
 
 
-def small_item(data: dict, now: dict) -> str:
+def small_item(now: dict) -> str:
     if now["action"] == "ask":
         return "go-mr" if now.get("ready") else "size"
     if now["action"] == "record":
         return "size"
+    if now["action"] == "none":
+        return ""
     return next((a for a in now["agents"] if a in ("callers", "small-review")), "T1")
 
 
 def current_item(data: dict, now: dict) -> str | None:
     """Which list item the next step is."""
     if on_short_path(data) and not asks_start(data, now):
-        return small_item(data, now)
+        return small_item(now)
     if now["task"]:
         return now["task"]  # tdd-guide on it, QA's check of it, or its escalation
     if now["action"] == "run":
