@@ -27,10 +27,11 @@ SHOWN = 5  # files named in a warning before "and N more"
 
 
 class Clone:
-    """What one question needs from git and the ledgers, read once."""
+    """What one question needs from git and the ledgers, each thing read once: starting git is slow on some machines."""
 
     def __init__(self, repo: Path):
         self.repo = repo
+        self.said: dict[tuple[str, ...], tuple[int, str]] = {}
         self.here = current_branch(repo)
         self.refs: dict[str, str] = {}
         for line in git(repo, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes")[1].splitlines():
@@ -57,24 +58,27 @@ class Clone:
                 if key not in self.stories:
                     self.stories[key], self.homes[key] = data, root
 
+    def git(self, *args: str) -> tuple[int, str]:
+        if args not in self.said:
+            self.said[args] = git(self.repo, *args)
+        return self.said[args]
+
     def sha(self, ref: str | None) -> str | None:
-        if not ref:
-            return None
-        if ref in self.refs:
-            return self.refs[ref]
-        code, out = git(self.repo, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
+        if not ref or ref in self.refs or ref in BASES:
+            return self.refs.get(ref)
+        code, out = self.git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
         return out.strip() if code == 0 else None
 
     def meets(self, one: str, other: str) -> str | None:
-        code, out = git(self.repo, "merge-base", one, other)
+        code, out = self.git("merge-base", one, other)
         return out.strip() if code == 0 else None
 
     def holds(self, tip: str, commit: str) -> bool:
-        return tip == commit or git(self.repo, "merge-base", "--is-ancestor", commit, tip)[0] == 0
+        return tip == commit or self.git("merge-base", "--is-ancestor", commit, tip)[0] == 0
 
     def ahead(self, since: str, tip: str) -> int:
         """The commits in `tip` that `since` doesn't have."""
-        return int(git(self.repo, "rev-list", "--count", f"{since}..{tip}")[1])
+        return int(self.git("rev-list", "--count", f"{since}..{tip}")[1])
 
     def trunks(self, data: dict) -> list[str]:
         """The branches a story can go into: the one it says, then the usual names."""
@@ -133,14 +137,14 @@ class Clone:
         for trunk in dict.fromkeys(self.sha(n) for n in self.trunks(data)):
             if self.holds(trunk, tip):
                 return True
-            code, out = git(self.repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", trunk, tip)
-            if code == 0 and out.strip() == git(self.repo, "rev-parse", f"{trunk}^{{tree}}")[1].strip():
+            code, out = self.git("merge-tree", "--write-tree", "--name-only", "--no-messages", trunk, tip)
+            if code == 0 and out.strip() == self.git("rev-parse", f"{trunk}^{{tree}}")[1].strip():
                 return True  # squashed: merging it would change nothing
         return False
 
     def conflicts(self, one: str, other: str) -> list[str] | None:
         """The files the two commits conflict in; None when this git can't say (before 2.38)."""
-        code, out = git(self.repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", one, other)
+        code, out = self.git("merge-tree", "--write-tree", "--name-only", "--no-messages", one, other)
         if code not in (0, 1):
             return None
         return sorted({f for f in out.splitlines()[1:] if f}) if code == 1 else []
