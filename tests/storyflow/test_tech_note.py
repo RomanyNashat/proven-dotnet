@@ -31,7 +31,7 @@ class TechNote(unittest.TestCase):
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "start")
         git(self.repo, "switch", "-q", "-c", "feature/PROJ-123/cancel")
-        self.ledger("start", "PROJ-123", "--title", "Cancel a visit")
+        self.ledger("start", "PROJ-123", "--title", "Cancel a visit", "--from", "main")
         self.ledger("step", "PROJ-123", "story-check")
 
     def ledger(self, *args, ok=True):

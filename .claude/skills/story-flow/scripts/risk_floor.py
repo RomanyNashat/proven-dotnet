@@ -51,8 +51,11 @@ def find_base(repo: Path) -> str | None:
     return None
 
 
-def changed_files(repo: Path, base: str | None) -> list[str]:
+def changed_files(repo: Path, base: str | None, tip: str | None = None) -> list[str]:
+    """What changed since the base: in the files here, or up to `tip` for a branch that isn't checked out."""
     files: set[str] = set()
+    if base and tip:
+        return sorted(f for f in git(repo, "diff", "--name-only", f"{base}...{tip}")[1].splitlines() if f)
     if base:
         code, merge_base = git(repo, "merge-base", base, "HEAD")
         code2, out = git(repo, "diff", "--name-only", merge_base.strip() if code == 0 else base)
@@ -82,11 +85,11 @@ def is_risky(path: str, extra: list[str]) -> bool:
     return any(RISKY_WORD.fullmatch(w.lower()) for segment in path.split("/") for w in WORDS.findall(segment))
 
 
-def floor(repo: Path, base: str | None = None) -> dict:
+def floor(repo: Path, base: str | None = None, tip: str | None = None) -> dict:
     """{"risk": "high"|"normal", "files": the high-risk files, "base": what they were compared with}."""
     base = base or find_base(repo)
     extra = own_list(repo)
-    risky = [f for f in changed_files(repo, base) if is_risky(f, extra)]
+    risky = [f for f in changed_files(repo, base, tip) if is_risky(f, extra)]
     return {"risk": "high" if risky else "normal", "files": risky, "base": base}
 
 

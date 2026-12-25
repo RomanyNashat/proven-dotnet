@@ -19,6 +19,11 @@ again. Between stages it always asks the developer.
     story whose code reaches a payment, consent or auth path is told to record the raise first, and then
     adversary writes the abuse cases before the next task. The risk is never lowered.
 
+    The first question is where the story starts: the branch it goes into, or another story it sits on. The
+    change is read from there (`since`), so a story isn't judged on the one below it. Before the story check
+    and at each question between stages, `warnings` says what the other open stories mean for this one:
+    conflicts, the same files, a story below that moved (stories.py).
+
     next_step.py KEY --todos
 
 The task list the session shows the developer (Claude Code's task list), read from the same ledger: the
@@ -37,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: sys.path order: the folder is searched either way
 from ledger import load, repo_root, task_state, since_reopened  # noqa: E402
 from risk_floor import TEST_PATH, changed_files, find_base, floor  # noqa: E402
+from stories import Clone  # noqa: E402
 
 REVIEWERS = ["code-reviewer", "security-reviewer", "dba-reviewer"]
 STAGES = ("prepare", "build", "review", "done")
@@ -70,10 +76,10 @@ def adversary_ran(data: dict) -> bool:
     return any("adversary" in names for names in data["steps"].values())
 
 
-def risk_first(repo: Path, data: dict, base: str | None) -> dict | None:
+def risk_first(repo: Path, data: dict, base: str | None, tip: str | None = None) -> dict | None:
     """In build or review: record a raise the touched files call for, then the abuse cases it calls for."""
     if data["risk"] != "high":
-        found = floor(repo, base)
+        found = floor(repo, base, tip)
         if found["risk"] == "high":
             files = ", ".join(found["files"])
             return step("record", f"the change touches a high-risk path ({files}): the risk is raised, never lowered",
@@ -83,6 +89,18 @@ def risk_first(repo: Path, data: dict, base: str | None) -> dict | None:
         return step("run", "the risk is high and no abuse cases are written yet: adversary writes them as failing "
                     "tests before the next task", ["adversary"])
     return None
+
+
+def where_it_starts(data: dict, clone: Clone) -> dict | None:
+    """Asked once, first: everything that reads the change reads it from there."""
+    if "branch" not in data or data.get("base"):
+        return None  # a ledger from before this, or a folder with no commits: compared with the main branch
+    looks = clone.looks_cut_from(data["key"])
+    return step("ask", f"the change is read from there: record it with `ledger.py base {data['key']} --from <branch>` or "
+                f"`ledger.py base {data['key']} --on <STORY>`",
+                question=f"Where does {data['key']} start from: the branch it goes into (side by side with the other "
+                "stories, it can ship without them), or another story's branch (on top of it, it ships after it)?"
+                + (f" It looks cut from {looks}." if looks else ""))
 
 
 def prepare(data: dict, done: list[str]) -> dict:
@@ -141,29 +159,32 @@ def build(data: dict, done: list[str]) -> dict:
                 "verdict: nothing for you to read yet.")
 
 
-def outside_note(repo: Path, data: dict, base: str | None) -> str:
+def outside_note(repo: Path, data: dict, base: str | None, tip: str | None = None) -> str:
     """Where the code left the tech note: changed files no line of its `touches` covers (tests aside)."""
     if not data.get("note"):
         return ""
     pieces = [t.lower() for t in data["note"]["touches"]]
-    changed = [f for f in changed_files(repo, base or find_base(repo))
+    changed = [f for f in changed_files(repo, base or find_base(repo), tip)
                if not f.startswith(".claude/") and not TEST_PATH.search(f)]
     outside = [f for f in changed if not any(piece in f.lower() or fnmatch(f.lower(), piece) for piece in pieces)]
     return (f"; outside the tech note: {', '.join(outside)} (each needs a ruling or is a finding)" if outside
             else "; the change stays inside the tech note")
 
 
-def review(data: dict, done: list[str], repo: Path | None = None, base: str | None = None) -> dict:
+def review(data: dict, done: list[str], repo: Path | None = None, base: str | None = None,
+           tip: str | None = None) -> dict:
+    read = f"; read the change from its start: `change_diff.py --base {base}`" if base else ""
     missing = [r for r in REVIEWERS if r not in done]
     if missing:
-        drift = outside_note(repo, data, base) if repo else ""
+        drift = outside_note(repo, data, base, tip) if repo else ""
         return step("run", "the reviewers read the change side by side, with the rulings and the tech note in "
-                    f"`ledger.py show`{drift}", missing, parallel=len(missing) > 1)
+                    f"`ledger.py show`{drift}{read}", missing, parallel=len(missing) > 1)
     if "verify-findings" not in done:
         return step("run", "a fresh agent that didn't write the findings checks each one before it's reported",
                     ["verify-findings"])
     if "qa-scan" not in done:
-        return step("run", "criteria and edges proven by tests, mutation on the changed lines", ["qa-scan"])
+        return step("run", "criteria and edges proven by tests, mutation on the changed lines"
+                    + (f"; `<base>` is {base}" if base else ""), ["qa-scan"])
     verdicts = [v for v in data["verdicts"] if v["at"] > max((d["at"] for d in data["decisions"]), default=0)]  # no-mutate: a story reaches review through a decision, so the default never applies
     if not verdicts:
         return step("run", "draw the verdict from qa_verdict.py's result and the confirmed findings: "
@@ -196,6 +217,8 @@ def current_item(data: dict, now: dict) -> str | None:
             if agents & names:
                 return item
     if now["action"] == "ask":
+        if (now["question"] or "").startswith(f"Where does {data['key']} start from"):
+            return "start"
         if data["stage"] == "prepare" and data.get("api") is None and "endpoint another team calls" in (now["question"] or ""):
             return "api"
         asked = next((q["id"] for q in data["questions"] if not q["answer"] and q["text"] == now["question"]), None)
@@ -215,7 +238,9 @@ def todos(data: dict, now: dict) -> list[dict]:
     wanted = ["qa-engineer"] + (["adversary"] if data["risk"] == "high" else [])
     since = max((d["at"] for d in data["decisions"]), default=0)  # no-mutate: before any decision no verdict exists, so 0 or 1 compare the same
     verdict = any(v["at"] > since for v in data["verdicts"])
-    items = [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
+    items = [("start", "Where does it start from?", "Waiting for where it starts", bool(data.get("base")) or past("prepare"))] \
+        if "branch" in data else []
+    items += [("story-check", "Story check", "Checking the story", past("prepare") or "story-check" in steps["prepare"])]
     items += [(q["id"], f"{q['id']}: {q['text']}", f"Waiting for the answer to {q['id']}", bool(q["answer"]))
               for q in data["questions"]]
     api = data.get("api")
@@ -256,16 +281,28 @@ def todos(data: dict, now: dict) -> list[dict]:
             for item, subject, active, finished in items]
 
 
-def next_step(repo: Path, key: str, base: str | None = None) -> dict:
+def next_step(repo: Path, key: str, base: str | None = None, warn: bool = True) -> dict:
     data = load(repo, key)
     done = data["steps"].get(data["stage"], [])
+    clone = Clone(repo) if "branch" in data else None
+    # Another branch is checked out here: the story's own is read, not the files in this folder.
+    tip = clone.tip(data) if clone and clone.away(data) else None
+    since = base or (clone.start(data) if clone else None)
     if data["stage"] == "done":
         now = step("none", "the story is done")
+    elif data["stage"] == "prepare":
+        now = (clone and where_it_starts(data, clone)) or prepare(data, done)
     else:
-        now = (data["stage"] in ("build", "review") and risk_first(repo, data, base)) or \
-            (review(data, done, repo, base) if data["stage"] == "review" else
-             {"prepare": prepare, "build": build}[data["stage"]](data, done))
-    return {**now, "todos": todos(data, now)}
+        now = risk_first(repo, data, since, tip) or \
+            (review(data, done, repo, since, tip) if data["stage"] == "review" else build(data, done))
+    listed = todos(data, now)
+    warnings = []
+    between = now["action"] == "ask" and current_item(data, now) in ("go-build", "go-review", "go-mr")
+    if warn and clone and (between or now["agents"] == ["story-check"]):
+        warnings = clone.warnings(key)
+    if between and warnings:
+        now["question"] += " Before you answer: " + "; ".join(w["text"] for w in warnings) + "."
+    return {**now, "since": since, "warnings": warnings, "todos": listed}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -290,6 +327,8 @@ def main(argv: list[str] | None = None) -> int:
                 "write": f"write it: {result['command']}",
                 "none": "nothing: the story is done"}[result["action"]]
         print(f"Next: {what}\n  why: {result['why']}")
+        for w in result["warnings"]:
+            print(f"  warning: {w['text']}")
     return 0
 
 

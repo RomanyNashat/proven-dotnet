@@ -33,7 +33,9 @@ STORY = ".claude/skills/story-flow/scripts"
 TARGETS = {
     f"{STORY}/ledger.py": [("tests/storyflow", "test_*.py")],
     f"{STORY}/next_step.py": [("tests/storyflow", "test_*.py")],
-    f"{STORY}/risk_floor.py": [("tests/storyflow", "test_risk_floor.py")],
+    f"{STORY}/risk_floor.py": [("tests/storyflow", "test_risk_floor.py"), ("tests/storyflow", "test_starting_point.py")],
+    f"{STORY}/stories.py": [("tests/storyflow", "test_starting_point.py")],
+    f"{STORY}/epic_status.py": [("tests/storyflow", "test_starting_point.py")],
     f"{STORY}/commit_guard.py": [("tests/storyflow", "test_commit_guard.py"), ("tests/storyflow", "test_agents_at_work.py")],
     f"{STORY}/review_verdict.py": [("tests/storyflow", "test_review_verdict.py")],
     ".claude/hooks/tdd-gate.py": [("tests/hooks", "test_tdd_gate.py"), ("tests/storyflow", "test_agents_at_work.py")],

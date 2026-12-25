@@ -4,7 +4,11 @@
 The ledger is `.claude/story/<KEY>/ledger.json` in the service's repo, kept out of git through
 `.git/info/exclude`, with QA's `.qa/` and an untracked `nuget.config`. Only this script writes it; the model asks it to.
 
-    ledger.py start KEY --title "..." [--risk normal|high]
+    ledger.py start KEY --title "..." [--risk normal|high] [--from REF | --on KEY] [--epic KEY]
+    ledger.py base KEY --from origin/main | --on PROJ-122 [--branch ITS-BRANCH]
+                                                     where the story starts: the branch it goes into, or the story it
+                                                     sits on. Its change is read from there (stories.py)
+    ledger.py epic KEY PROJ-100                      the epic it belongs to (epic_status.py)
     ledger.py step KEY <agent or check>              one done in this stage (story-check, qa-engineer, ...)
     ledger.py question KEY add "..." | answer Q1 --answer "..."
     ledger.py api KEY changes|none --why "..."       does the story add or change an endpoint?
@@ -42,6 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # no-mutate: run as a script, its folder is already on the path, so the slot doesn't matter
 import commit_guard  # noqa: E402
+import stories  # noqa: E402
 
 STAGES = ("prepare", "build", "review", "done")
 VERDICTS = ("READY", "NEEDS WORK", "NOT READY")
@@ -117,6 +122,20 @@ def find_task(data: dict, task_id: str) -> dict:
     sys.exit(f"ledger: no task {task_id}")
 
 
+def starts(repo: Path, args: argparse.Namespace) -> dict:
+    try:
+        return stories.starting_point(repo, args.key, args.from_ref, args.on, args.branch)
+    except ValueError as wrong:
+        sys.exit(f"ledger: {wrong}")
+
+
+def own_branch(repo: Path, data: dict) -> None:
+    """A story started before its branch was cut takes the branch it is on once there is one."""
+    others = (*stories.BASES, "", (data.get("base") or {}).get("ref"))
+    if data.get("branch") in others and "branch" in data:
+        data["branch"] = stories.current_branch(repo) or data["branch"]
+
+
 def tick(data: dict) -> int:
     data["clock"] = data.get("clock", 0) + 1  # no-mutate: the clock only orders events: any start and step keep the order
     return data["clock"]
@@ -131,7 +150,13 @@ def run(args: argparse.Namespace) -> int:
             sys.exit(f"ledger: {key} is already started; `ledger.py show {key}`")
         style = {"style": "normal", "why": "the default for a high-risk story"} if args.risk == "high" else \
             {"style": "minimal", "why": "the default: a change to what's there"}
-        save(repo, key, {"key": key, "title": args.title, "risk": args.risk, "style": style, "stage": "prepare", "steps": {},
+        branch = stories.current_branch(repo)
+        place = {} if branch is None else {"branch": branch}  # a folder with no commits has nowhere to start from
+        if args.from_ref or args.on or args.branch:
+            place["base"] = starts(repo, args)
+        if args.epic:
+            place["epic"] = args.epic
+        save(repo, key, {"key": key, "title": args.title, **place, "risk": args.risk, "style": style, "stage": "prepare", "steps": {},
                          "questions": [], "tasks": [], "decisions": [], "verdicts": [], "clock": 0})  # no-mutate: the clock only orders events: any start keeps the order
         exclude_from_git(repo)
         print(f"{key} started in prepare: {path}")
@@ -140,13 +165,20 @@ def run(args: argparse.Namespace) -> int:
             print(told)
         return 0
     data = load(repo, key)
+    own_branch(repo, data)
     if args.command == "agent":
         if args.action == "start":
             commit_guard.mark(repo, key, args.name, args.task)
         else:
             commit_guard.unmark(repo, key, args.name)
         return 0
-    if args.command == "step":
+    if args.command == "base":
+        data["base"] = starts(repo, args)
+        tick(data)
+        print(f"{key} {stories.says(data['base'])}, at {data['base']['commit'][:10]}")
+    elif args.command == "epic":
+        data["epic"] = args.epic
+    elif args.command == "step":
         data["steps"].setdefault(data["stage"], [])
         if args.name not in data["steps"][data["stage"]]:
             data["steps"][data["stage"]].append(args.name)
@@ -227,6 +259,8 @@ def run(args: argparse.Namespace) -> int:
         else:
             style = (data.get("style") or {}).get("style", "normal")
             print(f"{key}: {data['title']} | stage {data['stage']} | risk {data['risk']} | style {style}")
+            if data.get("base"):
+                print(f"  {stories.says(data['base'])}, at {data['base']['commit'][:10]}")
             if data.get("note"):
                 n = data["note"]
                 print(f"  note: {n['approach']} | touches {', '.join(n['touches'])} | risks: {n['risks']} | "
@@ -298,6 +332,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("start"); s.add_argument("key"); s.add_argument("--title", required=True)
     s.add_argument("--risk", choices=("normal", "high"), default="normal")
+    s.add_argument("--epic")
+    b = sub.add_parser("base"); b.add_argument("key")
+    for place in (s, b):
+        place.add_argument("--from", dest="from_ref", metavar="REF"); place.add_argument("--on", metavar="KEY")
+        place.add_argument("--branch", help="the branch of the story it sits on, when its ledger isn't here")
+    s = sub.add_parser("epic"); s.add_argument("key"); s.add_argument("epic")
     s = sub.add_parser("step"); s.add_argument("key"); s.add_argument("name")
     s = sub.add_parser("question"); s.add_argument("key"); s.add_argument("action", choices=("add", "answer"))
     s.add_argument("text"); s.add_argument("--answer")

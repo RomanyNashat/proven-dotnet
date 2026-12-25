@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "story-flow" / "scripts"
 CHANGE_DIFF = SCRIPTS.parents[1] / "test-coverage" / "scripts" / "change_diff.py"
@@ -141,6 +142,28 @@ class WhereItStarts(Epic):
         self.assertNotEqual(0, self.ledger("start", "DEMO-1", "--title", "x", "--on", "DEMO-9", ok=False).returncode)
         self.assertFalse((self.repo / ".claude" / "story" / "DEMO-1").exists())
 
+    def test_a_story_started_before_its_branch_was_cut_takes_the_branch(self):
+        for cut_from, start in (("main", ("--from", "main")), (MOVE, ("--on", "DEMO-1"))):
+            with self.subTest(cut_from=cut_from):
+                self.setUp()
+                self.story("DEMO-1", MOVE, "--from", "main", **{"src/A.cs": "a\n"})
+                self.git("switch", "-q", cut_from)
+                self.ledger("start", "DEMO-2", "--title", "Notice", *start)
+                self.git("switch", "-q", "-c", NOTICE)
+                self.ledger("step", "DEMO-2", "story-check")
+                self.assertEqual(NOTICE, self.saved("DEMO-2")["branch"])
+                self.git("switch", "-q", MOVE)
+                self.ledger("step", "DEMO-2", "contract")
+                self.assertEqual(NOTICE, self.saved("DEMO-2")["branch"])
+
+    def test_a_story_with_no_ledger_here_can_be_the_one_below(self):
+        self.git("switch", "-q", "-c", "feature/DEMO-7/theirs")
+        theirs = self.commit("theirs", **{"src/Theirs.cs": "t\n"})
+        self.git("switch", "-q", "-c", NOTICE)
+        self.assertIn("add --branch", self.ledger("start", "DEMO-2", "--title", "x", "--on", "DEMO-7", ok=False).stderr)
+        self.ledger("start", "DEMO-2", "--title", "x", "--on", "DEMO-7", "--branch", "feature/DEMO-7/theirs")
+        self.assertEqual(("DEMO-7", theirs), (self.saved("DEMO-2")["base"]["story"], self.next("DEMO-2")["since"]))
+
     def test_a_ledger_from_before_this_isnt_asked(self):
         self.story("DEMO-1", MOVE)
         path = self.repo / ".claude" / "story" / "DEMO-1" / "ledger.json"
@@ -211,6 +234,20 @@ class ComparedFromTheStart(Epic):
         self.git("merge", "-q", "--no-edit", "main")
         self.to_build("DEMO-2")
         self.assertEqual((merged, ["tdd-guide"]), (self.next("DEMO-2")["since"], self.next("DEMO-2")["agents"]))
+
+    def test_a_story_whose_branch_isnt_checked_out_is_read_from_its_branch(self):
+        # Given DEMO-3 in build, and DEMO-1's branch with its refund files checked out, one more not committed
+        self.three()
+        self.to_build("DEMO-3", touches="src/Reports/")
+        self.git("switch", "-q", MOVE)
+        self.write(**{"src/Payments/Draft.cs": "d\n"})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-3")["agents"])
+        # And its own files still count from there
+        (self.repo / "src" / "Payments" / "Draft.cs").unlink()
+        self.git("switch", "-q", REPORT)
+        self.commit("fee", **{"src/Payments/ReportFee.cs": "f\n"})
+        self.git("switch", "-q", "main")
+        self.assertIn("(src/Payments/ReportFee.cs)", self.next("DEMO-3")["why"])
 
     def test_a_base_given_by_hand_wins(self):
         self.three()
@@ -301,6 +338,33 @@ class Warnings(Epic):
                 self.git("switch", "-q", REPORT)
                 self.write(**{"src/Reports/List.cs": "c\n"})
                 self.assertEqual([], self.kinds("DEMO-3"))
+
+    def test_a_conflict_with_the_story_below_is_said_once(self):
+        self.story("DEMO-1", MOVE, "--from", "main", **{"src/Reports/List.cs": "b\n"})
+        self.story("DEMO-2", NOTICE, "--on", "DEMO-1", cut_from=MOVE, **{"src/Notices/Notice.cs": "n\n"})
+        self.story("DEMO-3", REPORT, "--from", "main", **{"src/Reports/List.cs": "c\n"})
+        self.assertEqual([("conflict", "DEMO-1")], self.kinds("DEMO-3"))
+
+    def test_a_git_that_cant_try_a_merge_says_so(self):
+        self.three()
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import stories
+        real = stories.git
+        old = lambda repo, *args: (129, "") if args[0] == "merge-tree" else real(repo, *args)
+        with mock.patch.object(stories, "git", old):
+            found = stories.Clone(self.repo).warnings("DEMO-3")
+        self.assertEqual(["not checked"], [w["kind"] for w in found])
+
+    def test_warnings_come_at_the_start_and_between_stages_only(self):
+        self.story("DEMO-1", MOVE, "--from", "main", **{"src/Reports/List.cs": "b\n"})
+        self.story("DEMO-3", REPORT, "--from", "main", **{"src/Reports/List.cs": "c\n"})
+        self.assertEqual(1, len(self.next("DEMO-3")["warnings"]))
+        self.to_build("DEMO-3")
+        self.assertEqual([], self.next("DEMO-3")["warnings"])
+        self.ledger("task", "DEMO-3", "attempt", "T1", "--result", "pass", "--evidence", "green")
+        self.ledger("task", "DEMO-3", "qa", "T1", "--result", "pass", "--evidence", "AC1")
+        self.assertIn("Before you answer: this branch and DEMO-1", self.next("DEMO-3")["question"])
 
     def test_the_text_answer_prints_each_warning(self):
         self.story("DEMO-1", MOVE, "--from", "main", **{"src/Reports/List.cs": "b\n"})
