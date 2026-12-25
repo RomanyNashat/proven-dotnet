@@ -1,4 +1,4 @@
-"""The risk floor: a story's risk follows the files its branch touches, raised by hand, never lowered."""
+"""The risk floor: a story's risk follows the files its branch touches, raised on its own, lowered only by the developer."""
 import json
 import shutil
 import subprocess
@@ -73,11 +73,11 @@ class RiskFloor(unittest.TestCase):
         self.assertIn("risk raised in build: touches src/Payments/RefundService.cs",
                       self.ledger("show", "PROJ-123").stdout)
 
-    def test_the_risk_is_never_lowered(self):
+    def test_the_session_never_lowers_the_risk_by_itself(self):
         self.ledger("risk", "PROJ-123", "high", "--why", "touches the refunds")
         refused = self.ledger("risk", "PROJ-123", "normal", "--why", "it's small", ok=False)
         self.assertNotEqual(0, refused.returncode)
-        self.assertIn("never lowered", refused.stderr)
+        self.assertIn("only the developer lowers a risk", refused.stderr)
 
     def test_a_raise_takes_the_default_build_style_to_normal(self):
         self.ledger("risk", "PROJ-123", "high", "--why", "touches the refunds")
