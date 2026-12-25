@@ -296,6 +296,106 @@ class TheChange(Small):
         self.assertIn("high-risk-paths.txt (vitals/)", self.next("DEMO-1")["why"])
 
 
+class EveryStoryHasItsOwnCase(Small):
+    """What is neither risky by name nor harmless: the developer is asked each time, and picks short or full."""
+
+    def asked(self, **files):
+        self.write(**files)
+        step = self.next("DEMO-1")
+        self.assertEqual("ask", step["action"], step["why"])
+        self.assertIn("Stay on it, or go to the full flow?", step["question"])
+        return step["question"]
+
+    def test_story_a_contract_change_is_asked_about_from_the_request_and_not_twice(self):
+        # Given a request that names the API contract
+        step = self.start("contracts/booking.openapi.json")
+        self.assertIn("contracts/booking.openapi.json is an API contract", step["question"])
+        self.assertIn("ledger.py size DEMO-1 full --decision", step["why"])
+        # When the developer takes the short path and the contract is changed
+        self.ledger("size", "DEMO-1", "small", "--decision", "one more example in it")
+        self.write(**{"contracts/booking.openapi.json": "{}\n"})
+        # Then the same reason isn't asked again, and a new one is
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        question = self.asked(**{"src/Api/VisitsController.cs": "class C { }\n"})
+        self.assertIn("src/Api/VisitsController.cs is an API endpoint", question)
+        self.assertNotIn("contract", question)
+        # And they can still say full, in their words
+        self.ledger("size", "DEMO-1", "full", "--decision", "the app calls this one")
+        self.assertEqual("the app calls this one", self.saved("DEMO-1")["size"]["why"])
+
+    def test_each_kind_by_its_path(self):
+        kinds = {"an API contract": ("api/openapi.yaml", "docs-site/swagger.json", "protos/visits.proto", "contracts/x.json"),
+                 "an API endpoint": ("src/Api/Endpoints/Visits.cs", "src/VisitEndpoints.cs", "src/Controllers/Base.cs"),
+                 "configuration": ("src/Api/appsettings.json", "src/Api/appsettings.Staging.json", ".env", ".env.local", "src/launchSettings.json",
+                                   "web.config", ".gitlab-ci.yml", "deploy/values.yaml", "Dockerfile", "global.json", "Directory.Build.props"),
+                 "messaging": ("src/Kafka/Setup.cs", "src/VisitConsumer.cs", "src/VisitProducers.cs", "src/Outbox/Relay.cs")}
+        for what, paths in kinds.items():
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertEqual([f"{path} is {what}"], list(small_story.check([path], [])["asked"].values()))
+        for path in ("src/Visits/VisitList.cs", "src/Consume.cs", "src/Environment.cs", "src/Visits.Api.csproj", "src/data.json"):
+            with self.subTest(path=path):
+                self.assertEqual("small", small_story.check([path], [])["verdict"])
+
+    def test_each_kind_by_what_the_change_says(self):
+        lines = {'app.MapPost("/visits", Book);': "an API endpoint", '    [HttpGet("{id}")]': "an API endpoint", '[Route("v2")]': "an API endpoint",
+                 'var x = Environment.GetEnvironmentVariable("X");': "configuration", 'config.GetSection("Visits")': "configuration",
+                 'if (await features.IsEnabledAsync("NewList"))': "configuration",
+                 'await producer.ProduceAsync(topic, m);': "messaging", "await bus.PublishAsync(e, ct);": "messaging",
+                 "class H(IConsumer<string, string> c)": "messaging"}
+        for line, what in lines.items():
+            for side in ("added", "removed"):
+                with self.subTest(line=line, side=side):
+                    diff = {LIST: {"added": [], "removed": [], side: [line]}}
+                    self.assertEqual([f"{LIST} changes {what}"], list(small_story.check([LIST], [], diff=diff)["asked"].values()))
+        calm = {LIST: {"added": ["var route = visit.Route;", "// [HttpGet] is on the other one", "Publish(visit);"], "removed": []}}
+        self.assertEqual("small", small_story.check([LIST], [], diff=calm)["verdict"])
+
+    def test_story_a_line_that_adds_an_endpoint_in_a_plain_file_is_asked_about(self):
+        self.commit("list", **{LIST: "class VisitList { }\n"})
+        self.go()
+        self.assertIn(f"{LIST} changes an API endpoint", self.asked(**{LIST: 'class VisitList { }\napp.MapGet("/visits", List);\n'}))
+
+    def test_a_new_package_is_asked_about_and_a_new_version_isnt(self):
+        self.commit("packages", **{"src/V.csproj": '<PackageReference Include="Dapper" Version="2.1.1" />\n'})
+        self.go()
+        self.write(**{"src/V.csproj": '<PackageReference Include="Dapper" Version="2.1.66" />\n'})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        question = self.asked(**{"src/V.csproj": '<PackageReference Include="Dapper" Version="2.1.66" />\n<PackageVersion Include="Polly" Version="8.6.0" />\n'})
+        self.assertIn("it adds the package Polly", question)
+        self.assertNotIn("Dapper", question)
+
+    def test_more_than_50_production_lines_are_asked_about_and_again_when_they_double(self):
+        text = lambda n: "".join(f"line {i}\n\n" for i in range(n))  # blank lines don't count
+        self.go()
+        self.write(**{LIST: text(50), "tests/V.Tests/T.cs": text(400), "README.md": text(400)})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        self.assertIn("it changes 51 production lines", self.asked(**{LIST: text(51)}))
+        self.ledger("size", "DEMO-1", "small", "--decision", "a long list of names")
+        self.write(**{LIST: text(100)})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        self.assertIn("it changes 101 production lines", self.asked(**{LIST: text(101)}))
+
+    def test_a_changed_line_counts_once(self):
+        self.commit("list", **{LIST: "".join(f"old {i}\n" for i in range(40))})
+        self.go()
+        self.write(**{LIST: "".join(f"new {i}\n" for i in range(40))})
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+
+    def test_what_forces_the_full_flow_still_does(self):
+        found = small_story.check(["db/V1.sql", "contracts/x.json"], [])
+        self.assertEqual(("full", ["db/V1.sql is a SQL file"]), (found["verdict"], found["forced"]))
+
+    def test_production_a_file_with_an_arabic_name_or_no_text_is_read(self):
+        self.go()
+        (self.repo / "logo.png").write_bytes(b"\x89PNG\x00\xff")
+        self.assertEqual(["tdd-guide"], self.next("DEMO-1")["agents"])
+        self.write(**{"db/\u062d\u062c\u0632.sql": "x\n"})
+        self.assertIn("\u062d\u062c\u0632.sql is a SQL file", self.next("DEMO-1")["why"])
+        self.commit("sql", **{"db/\u062d\u062c\u0632.sql": "x\n"})
+        self.assertIn("\u062d\u062c\u0632.sql is a SQL file", self.next("DEMO-1")["why"])
+
+
 class LoweringTheRisk(Small):
     def in_build(self, path):
         self.git("switch", "-q", "-c", MOVE)
