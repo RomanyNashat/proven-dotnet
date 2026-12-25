@@ -88,6 +88,8 @@ plausible-but-wrong answer would do. Traps are the valuable half; anyone can wri
    - **Measure the noise floor once per fixture:** two arms of the same harness at the same ref
      (`proven-a`, `proven-b`), then `gate.py noise scores.json proven-a proven-b`. A later difference
      no bigger than the floor is reported as "not shown", never as a gain or a loss.
+   - **No report says it saved time, tokens or money without a baseline that was measured:** the same work, run
+     without the harness, in the same round. What a story took (`session_report.py --story`) is a cost, not a saving.
 
 ## Fix evals and the gate
 

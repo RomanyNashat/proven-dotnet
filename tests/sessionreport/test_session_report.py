@@ -165,9 +165,10 @@ class CostAndTime(ReportTestCase):
                 at(prompt("next"), 41, "feature/DEMO-2/slots"), at(answer("m3", output=10_000)[0], 44, "feature/DEMO-2/slots")]
         # When the report is read
         out, stories = self.report(rows)
-        # Then each story has its own line: 150,000 output tokens at $20 a million is $3.00, 15 minutes working, 20 waiting
+        # Then each story has its own line: 150,000 output tokens at $20 a million is $3.00, 15 minutes working, 20 waiting.
+        # The minutes between two stories belong to neither
         self.assertIn("| DEMO-1 | $3.00 | 15 min | 20 min | 150,000 | 2 |", out)
-        self.assertIn("| DEMO-2 | $0.20 | 3 min | 1 min | 10,000 | 1 |", out)
+        self.assertIn("| DEMO-2 | $0.20 | 3 min | 0 min | 10,000 | 1 |", out)
         self.assertIn("| no story | $1.00 | 1 min | 0 min | 50,000 | 1 |", out)
         self.assertEqual(["DEMO-1", "DEMO-2", None], [s["story"] for s in stories])
         # And it says what the money is, and what it can't show
@@ -184,6 +185,16 @@ class CostAndTime(ReportTestCase):
         self.assertEqual(20.0, round(by["DEMO-7"]["cost"], 2))
         self.assertEqual(20.0, round(by[None]["cost"], 2))
         self.assertNotIn("Cancel a visit", out)
+
+    def test_an_agent_that_is_done_doesnt_end_the_story(self):
+        rows = [*ledger(1, "start DEMO-7", 0), *ledger(2, "agent DEMO-7 done code-reviewer", 1), at(answer("m1")[0], 5)]
+        self.assertEqual(["DEMO-7"], [s["story"] for s in self.report(rows)[1]])
+
+    def test_a_key_is_where_a_branch_name_starts_a_part(self):
+        for branch, key in (("feature/DEMO-3/words", "DEMO-3"), ("fix/demo-3-words", "DEMO-3"), ("DEMO-3", "DEMO-3"),
+                            ("fix/hooks-read-utf-8", None), ("main", None), ("HEAD", None), ("", None)):
+            with self.subTest(branch=branch):
+                self.assertEqual(key, session_report.on_branch({"gitBranch": branch}))
 
     def test_story_a_reviewer_that_ran_beside_the_session_is_paid_for_by_its_story(self):
         # Given a session whose subagent wrote its own transcript, on no named branch

@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.152 — what a story cost and how long it took
+- `session_report.py` shows a line for each story a session worked on: its cost, its working and waiting time, output
+  tokens and answers, subagents included. `--story PROJ-123` adds up every session that worked on one.
+- The cost is an estimate from the published list prices (`prices.json`, dated). It gives what Claude Code itself
+  reported for the eval runs kept here. A model the table doesn't have is named, not counted as free.
+  A transcript doesn't hold every request, so the number is a floor.
+- Fixed: the report counted an answer's output tokens once for each of its blocks, so its total was too high.
+- `skill-evals`: no report says it saved time, tokens or money without a baseline that was measured.
+
 ## 0.3.151 — an eval shows how much production code each run left
 - The suite's report has a new column beside each run's failed cases: the C# lines that hold production code (no tests,
   comments, blank lines, generated files or build output) and the change from the original.
