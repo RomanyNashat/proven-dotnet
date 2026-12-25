@@ -397,7 +397,7 @@ def stories_not_ready(cwd: str) -> list[str]:
     for path in sorted((root / ".claude" / "story").glob("*/ledger.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-            step = next_step.next_step(root, data["key"], warn=False)
+            step = next_step.next_step(root, data["key"], warn=False)  # no-mutate: the warnings are not read here, only slower
         except (OSError, ValueError, KeyError, SystemExit):
             continue
         latest = [v for v in data.get("verdicts", []) if v["at"] > max((d["at"] for d in data.get("decisions", [])), default=0)]  # no-mutate: a verdict comes after a decision

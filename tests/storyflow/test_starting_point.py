@@ -114,6 +114,8 @@ class WhereItStarts(Epic):
         self.ledger("base", "DEMO-1", "--from", "main")
         self.story("DEMO-2", NOTICE, cut_from=MOVE)
         self.assertIn(f"It looks cut from {MOVE} (DEMO-1).", self.next("DEMO-2")["question"])
+        self.story("DEMO-3", REPORT)
+        self.assertIn("It looks cut from main.", self.next("DEMO-3")["question"])
 
     def test_a_story_on_top_keeps_the_other_storys_key_branch_and_commit(self):
         first = self.story("DEMO-1", MOVE, "--from", "main", **{"src/A.cs": "a\n"})
@@ -121,7 +123,8 @@ class WhereItStarts(Epic):
         base = self.saved("DEMO-2")["base"]
         self.assertEqual(("story", "DEMO-1", MOVE, first), (base["kind"], base["story"], base["ref"], base["commit"]))
         self.assertIn(f"starts from {MOVE} (DEMO-1)", self.ledger("show", "DEMO-2").stdout)
-        self.assertIn("starts from main", self.ledger("show", "DEMO-1").stdout)
+        self.assertRegex(self.ledger("show", "DEMO-1").stdout, r"starts from main, at [0-9a-f]{10}\n")
+        self.assertRegex(self.ledger("base", "DEMO-2", "--on", "DEMO-1").stdout, r"\(DEMO-1\), at [0-9a-f]{10}\n$")
 
     def test_a_wrong_answer_is_refused_with_the_way_out(self):
         self.story("DEMO-1", MOVE, "--from", "main", **{"src/A.cs": "a\n"})
@@ -161,6 +164,15 @@ class WhereItStarts(Epic):
         self.git("switch", "-q", "--orphan", "feature/DEMO-1/new")
         self.commit("new", **{"new.cs": "n\n"})
         self.assertIn("shares no commit with main", self.ledger("start", "DEMO-1", "--title", "x", "--from", "main", ok=False).stderr)
+
+    def test_a_story_beside_the_other_cant_say_it_is_on_it_when_main_moved_since(self):
+        self.story("DEMO-1", MOVE, "--from", "main", **{"src/A.cs": "a\n"})
+        self.git("switch", "-q", "main")
+        self.git("switch", "-q", "-c", REPORT)
+        self.git("switch", "-q", "main")
+        self.commit("someone else", **{"src/Other.cs": "o\n"})
+        self.git("switch", "-q", REPORT)
+        self.assertIn("has none of DEMO-1's commits", self.ledger("start", "DEMO-3", "--title", "x", "--on", "DEMO-1", ok=False).stderr)
 
     def test_two_stories_cant_each_start_from_the_other(self):
         self.story("DEMO-1", MOVE, "--from", "main")
@@ -430,6 +442,8 @@ class Warnings(Epic):
         self.story("DEMO-1", MOVE, "--from", "main", **{"src/Reports/List.cs": "b\n"})
         self.story("DEMO-3", REPORT, "--from", "main", **{"src/Reports/List.cs": "c\n"})
         self.assertEqual(1, len(self.next("DEMO-3")["warnings"]))
+        self.ledger("step", "DEMO-3", "story-check")
+        self.assertEqual(("ask", []), (self.next("DEMO-3")["action"], self.next("DEMO-3")["warnings"]))  # the API question
         self.to_build("DEMO-3")
         self.assertEqual([], self.next("DEMO-3")["warnings"])
         self.ledger("task", "DEMO-3", "attempt", "T1", "--result", "pass", "--evidence", "green")
@@ -488,6 +502,8 @@ class EpicView(Epic):
         self.story("DEMO-1", MOVE, "--from", "main")
         self.ledger("step", "DEMO-1", "story-check")
         self.assertEqual("Does it change the API?", self.view()["stories"][0]["next"])
+        self.ledger("question", "DEMO-1", "add", "Which: the old slot or the new?")
+        self.assertEqual("Q1: Which: the old slot or the new?", self.view()["stories"][0]["next"])
         self.ledger("stage", "DEMO-1", "done", "--decision", "merged")
         self.assertEqual("the story is done", self.view()["stories"][0]["next"])
 

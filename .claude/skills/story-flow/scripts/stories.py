@@ -64,7 +64,7 @@ class Clone:
         return self.said[args]
 
     def sha(self, ref: str | None) -> str | None:
-        if not ref or ref in self.refs or ref in BASES:
+        if not ref or ref in self.refs or ref in BASES:  # no-mutate: git gives the same answer, slower
             return self.refs.get(ref)
         code, out = self.git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
         return out.strip() if code == 0 else None
