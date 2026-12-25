@@ -45,8 +45,9 @@ by the session, then "commit it?". The ledger, the three-tries stop and QA's pas
 
 - **Always the full flow,** nobody asked: a high-risk story, more than 3 production files, a `.sql` file, a
   migration, a path on a `high-risk-paths.txt` (the base branch's copy counts).
-- **The developer's call:** a word such as payment, consent or auth in a path, the title or the story's text, or code called from
-  more than 3 production files outside the change.
+- **The developer's call each time,** short or full, since every story is its own case: a word such as payment,
+  consent or auth in a path, the title or the story's text; an API contract or endpoint, configuration, messaging,
+  a new package; more than 50 production lines; code called from more than 3 production files outside the change.
 - The change is looked at again at every step. If it grew into the first list, the session records
   `size KEY full --why` and starts at the story check, keeping the code. A story never comes back from the full
   flow. If it reached the second list, the developer is asked again.

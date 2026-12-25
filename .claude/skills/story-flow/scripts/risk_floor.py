@@ -40,7 +40,7 @@ LIST_NAME = "high-risk-paths.txt"
 
 
 def git(repo: Path, *args: str) -> tuple[int, str]:
-    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")  # no-mutate: encoding= makes it text either way
+    done = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")  # no-mutate: encoding= makes it text either way
     return done.returncode, done.stdout
 
 

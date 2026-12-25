@@ -3,6 +3,13 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.155 — the short path asks about more than risky words
+- A small story that touches an API contract or an endpoint, configuration, messaging, or adds a package, or changes more
+  than 50 production lines, is now put to the developer with the reason, and they pick the short path or the full flow.
+  Before, these passed as small with nothing said. What forces the full flow is the same.
+- A reason already answered isn't asked again; a new one is, and so is a change that doubles in size.
+- Fixed: a path with Arabic letters came back from git escaped, so a `.sql` file named in Arabic wasn't seen as one.
+
 ## 0.3.154 — a small story goes by its risk, not its size
 - "Under 50 lines, one file" no longer skips the whole flow. A story started with `ledger.py start --touches "a.cs"` is
   looked at by `small_story.py`; if it is small, and the developer says yes with the reason in front of them, it takes a
