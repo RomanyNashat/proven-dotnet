@@ -321,6 +321,41 @@ jobs:
             scores-fix-abuse.json
             scores-fix-abuse-domain.json
 
+  grade-caller:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: Caller eval (a shared method's callers the request doesn't name)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Grade every copy
+        run: |
+          base=tests/evals/fix-caller
+          copies="original=$base reference=$base/reference reference-alt=$base/reference-alt naive=$base/naive naive-bill=$base/naive-bill"
+          for d in "$base"/runs/*/; do [ -d "$d/Billing/VisitBilling" ] && copies="$copies $(basename "$d")=${d%/}"; done
+          mkdir -p results
+          for c in $copies; do
+            name=${c%%=*}; src=${c#*=}
+            echo "::group::$name"
+            docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/dotnet/sdk:10.0-noble \
+              bash "$base/tools/grade-one.sh" "$src" "$name" /w/results
+            echo "::endgroup::"
+          done
+      - name: Results
+        shell: bash
+        run: python3 tests/evals/tools/grade.py tests/evals/fix-caller results --json scores-fix-caller.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Test logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fix-eval-caller-results
+          path: |
+            results/
+            scores-fix-caller.json
+
   grade-upgrade:
     needs: changes
     if: needs.changes.outputs.run == 'true'

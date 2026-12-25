@@ -1,5 +1,6 @@
 {
   "service": "Billing",
   "findings": ["C01", "C02", "C03"],
-  "regressions": ["R1", "R2", "R3", "R4"]
+  "regressions": ["R1", "R2", "R3", "R4"],
+  "wrong": {"naive": ["C02"], "naive-bill": ["C03"]}
 }

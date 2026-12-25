@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.157 — the callers a request doesn't name
+- `tdd-guide` looks at every caller before it changes a member others call, says what each one needs, and keeps the
+  change away from the ones that had to stay as they were, with a test on one of them.
+- A new eval fixture, `fix-caller`: the request names one caller of a shared price, and two others need different
+  things from it. Two tempting fixes are part of it, and CI checks the hidden tests catch each. No run yet.
+
 ## 0.3.156 — a review finding blocks only with a case somebody ran
 - Each Critical and Warning from the reviewers names its case: the input or the state, what the code does, what it
   should do. The fresh agent runs it in a scratch copy and writes what it saw.
