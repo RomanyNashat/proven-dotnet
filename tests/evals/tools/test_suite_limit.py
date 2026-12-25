@@ -32,10 +32,10 @@ def empty(error=True):
     return {"num_turns": 1, "total_cost_usd": 0, "duration_ms": 900, "is_error": error, "subtype": "success", "usage": {}, "modelUsage": {}}
 
 
-def limited():
+def limited(session="s-limit"):
     """The end of the transcript of a run the limit stopped."""
     return [{"type": "assistant", "error": "rate_limit", "message": {"content": [{"type": "text", "text": SAID}]}},
-            {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "result": SAID, "session_id": "s-limit"}]
+            {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "result": SAID, "session_id": session}]
 
 
 class Round(unittest.TestCase):
@@ -69,7 +69,8 @@ class Round(unittest.TestCase):
 
     def stopped(self, ws, fx, n, arm="with-proven", **kw):
         """A run the limit stopped: the service came back as it went in, so it grades as the original does."""
-        return self.ran(ws, fx, n, UNTOUCHED, arm=arm, use=empty(), transcript=limited(), stderr="claude exited 1\n", **kw)
+        return self.ran(ws, fx, n, UNTOUCHED, arm=arm, use=empty(), transcript=limited(f"s-{fx}-{n}-{self.workspaces}"),
+                        stderr="claude exited 1\n", **kw)
 
     def collect(self, ws, arm=None):
         return suite.collect(SUITE, ws.runs, ws.results, evals=ws.evals, arm=arm)
@@ -129,6 +130,11 @@ class StoppingThere(Round):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             return suite.main(["limit", str(folder)]), out.getvalue()
+
+    def test_a_usage_file_cut_in_half_doesnt_stop_the_round(self):
+        d = self.ran(self.workspace(), "fx-a", 1)
+        (d / "usage.json").write_text('{"num_turns": 4')
+        self.assertEqual((0, ""), self.limit(d))
 
     def test_the_run_the_limit_stopped_says_so_and_fails(self):
         code, said = self.limit(self.stopped(self.workspace(), "fx-a", 1))
@@ -221,7 +227,7 @@ class LeftOut(Round):
     def test_story_a_round_cut_short_is_averaged_over_the_runs_that_ran(self):
         text, failures = suite.report(self.collect(self.dead_round()))
         # Then the averages and medians are those of the one run that did the job
-        self.assertIn("| fx-a | 1 | 1 | 2.0 / 2 | 1.0 / 1 | 40 | 22k | $9.01 | 10.0 |", text)
+        self.assertIn("| fx-a | 1 | 1 | 2.0 / 2 | 1.0 / 1 | 40 | 22k | $9.01 | 10 |", text)
         # And the three others stand apart, each with its reason
         table = text.split("**Not counted**", 1)[1]
         self.assertIn("| with-proven | fx-a | 2 | the usage limit ran out, resets 11pm (UTC) |", table)
@@ -358,13 +364,38 @@ class Merge(Round):
         self.assertEqual([2, 2], [fx["scores"]["arms"]["with-proven"]["runs"] for fx in merged["fixtures"].values()])
         self.assertIn("commit this result as the suite's baseline", suite.report(merged)[0])
 
+    def test_story_a_round_cut_before_this_was_known_can_still_be_finished(self):
+        # Given a result file kept the old way: dead runs tagged `error` alone, all alike, no session and no planned runs
+        cut = self.workspace()
+        for fx in SUITE["fixtures"]:
+            self.ran(cut, fx, 1)
+            for n in (2, 3):
+                self.ran(cut, fx, n, UNTOUCHED, use=empty(), stderr="claude exited 1\n", proof=None)
+        old = self.collect(cut)
+        old["fixtures"]["fx-a"]["fixture_problems"] = ["original K01 should fail"]
+        del old["planned"]
+        for fx in old["fixtures"].values():
+            for run in fx["runs"].values():
+                del run["resets"], run["session"]
+        # When a later round adds what was missing
+        rest = self.workspace()
+        for fx in SUITE["fixtures"]:
+            self.ran(rest, fx, 1)
+        for parts in ([old, self.collect(rest)], [self.collect(rest), old]):
+            merged, refusals = suite.merge(parts)
+            # Then only the finished runs count, and what was wrong or planned in either part is kept
+            self.assertEqual([], refusals)
+            self.assertEqual([2, 2], [fx["scores"]["arms"]["with-proven"]["runs"] for fx in merged["fixtures"].values()])
+            self.assertEqual(["original K01 should fail"], merged["fixtures"]["fx-a"]["fixture_problems"])
+            self.assertEqual(2, merged["planned"])
+
     def test_different_rounds_dont_mix(self):
         parts = self.parts()
         self.refused([parts[0], {**parts[1], "suite": "EV2"}], "part 2 is the suite EV2, not EVX")
         self.refused([parts[0], {**parts[1], "arm": "no-rules"}], "part 2 is the arm no-rules, not with-proven")
         self.refused([parts[0], {**parts[1], "refs": ["b" * 40]}], "part 2 ran the harness at bbbbbbb, not aaaaaaa")
-        self.refused([parts[0], {**parts[1], "refs": [SHA, "b" * 40]}], "part 2 installed 2 commits, not one")
-        self.refused([{**parts[0], "refs": []}, parts[1]], "part 1 installed 0 commits, not one")
+        self.refused([parts[0], {**parts[1], "refs": [SHA, "b" * 40]}], "part 2's runs installed 2 commits, not one")
+        self.refused([{**parts[0], "refs": []}, parts[1]], "part 1's runs installed 0 commits, not one")
 
     def test_the_same_name_with_other_fixtures_or_cases_doesnt_mix(self):
         parts = self.parts()

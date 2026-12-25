@@ -5,9 +5,11 @@
     python3 tools/suite.py versus <with> <without> [<first> <second>]    # what the harness changed, in one round
     python3 tools/suite.py report <result.json> [<baseline.json>]    # Markdown; exit 1 if a case got worse
     python3 tools/suite.py noise <first.json> <second.json>          # the noise floor of two runs of one SHA
+    python3 tools/suite.py merge <result.json> <result.json>...      # one result from several rounds at one SHA (JSON)
+    python3 tools/suite.py limit <run folder>                        # exit 1 if the usage limit stopped this run
 
 `<runs>` holds what each run kept, one folder per run named `suite-<fixture>-<n>` (its `usage.json`,
-`stderr.txt`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
+`stderr.txt`, `transcript.jsonl`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
 the runs graded as `<arm>-<n>`. A suite's result is a baseline once it is committed beside the suite as
 `<name>-baseline.json`; `report` compares against it with the eval gate's rule (`gate.py check`): a case
 that passes in fewer runs than before fails, and so do fewer runs.
@@ -26,6 +28,17 @@ a worse case doesn't fail it.
 Each run gets tags for why it lost points, so a drop says where to look: `left-nothing` (no service copy
 came back), `limit` (it hit a usage or rate limit), `error` (Claude Code ended in an error), `no-build`,
 `regression` (a test of what already worked failed), `missed` (a planted problem stayed).
+
+A run tagged `left-nothing`, `limit` or `error` says nothing about the harness, so it isn't counted: it is out of the
+averages, `noise` and `versus`, and each of them lists it under "Not counted" with the reason. When the limit stops a run
+its message is in the text of the result, with `success` for a subtype and only an exit code in stderr, so that text,
+the result's `api_error_status` and `error`, and the session's last message are read too. `limit` lets the workflow stop a
+round there.
+
+`merge` joins results of the same suite, arm and commit, run in pieces, into the result one round would have given; runs
+are numbered again in the order given. It refuses, and says why, parts that differ in suite, arm, commit, fixtures, cases,
+model, effort or Claude Code version, a counted run that can't prove its isolation, and a run that is there twice (the same
+session, or, in a result that kept none, the same usage to the last token and cent).
 
 Each run also keeps what it loaded (`loaded.json`, by loaded.py). A run that can't prove it loaded its own arm and
 nothing else is tagged `not-isolated`, isn't scored, and fails the report and the noise floor: its score may be good or
@@ -54,6 +67,10 @@ NOT_PRODUCTION = re.compile(r"(Tests|\.g|\.g\.i|\.Designer|\.generated)\.cs$", r
 CODE = re.compile(r'(?P<text>(?P<q>"{3,}).*?(?P=q)|\$?@\$?"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\')|//[^\n]*|/\*.*?(?:\*/|\Z)',
                   re.DOTALL)
 LIMIT = re.compile(r"usage limit|rate.?limit|limit reached|429|overloaded", re.IGNORECASE)
+# The final text of a run the limit stopped. Only at its start: a review's own report may talk about rate limits.
+LIMIT_TEXT = re.compile(r"\s*(?:you['\u2019]ve hit your [\w -]*limit|(?:claude ai )?usage limit reached|[\w-]+ limit reached)", re.IGNORECASE)
+RESETS = re.compile(r"\bresets\s+(?:at\s+)?([^\n.|]+)", re.IGNORECASE)
+NOT_COUNTED = {"limit": "the usage limit ran out", "error": "Claude Code ended in an error", "left-nothing": "no service copy came back"}
 
 
 def load(path):
@@ -105,18 +122,46 @@ def production_lines(service):
     return total
 
 
+def ending(kept):
+    """How a run ended: its usage.json, its stderr, the transcript's result, and the error on its last message, if any."""
+    def text(name):
+        return (kept / name).read_text(encoding="utf-8", errors="replace") if (kept / name).exists() else ""
+
+    usage, result, last = loaded.read(kept / "usage.json") or {}, {}, {}
+    if (kept / "transcript.jsonl").exists():
+        for event in loaded.rows(kept / "transcript.jsonl"):
+            kind = event.get("type") if isinstance(event, dict) else None
+            if kind == "result":
+                result = event
+            elif kind == "assistant":
+                last = event
+    return usage, text("stderr.txt"), result, last.get("error")
+
+
+def limit_hit(usage, stderr, result, last_error):
+    """Whether the usage limit stopped the run, and when it resets if the message says so."""
+    said = [str(end.get("result") or "") for end in (usage, result)]
+    hit = (LIMIT.search(stderr) or LIMIT.search(str(usage.get("subtype") or "")) or any(map(LIMIT_TEXT.match, said))
+           or any(end.get("api_error_status") == 429 for end in (usage, result))
+           or "rate_limit" in (usage.get("error"), result.get("error"), last_error))
+    resets = next((m[1].strip() for text in said if hit and (m := RESETS.search(text))), None)
+    return bool(hit), resets
+
+
+def limit_line(resets):
+    return "The usage limit ran out." + (f" It resets {resets}." if resets else "")
+
+
 def run_record(kept, graded, manifest, arm):
-    usage_file = kept / "usage.json"
-    text = usage_file.read_text(encoding="utf-8").strip() if usage_file.exists() else ""
-    usage = json.loads(text) if text else {}
-    stderr = (kept / "stderr.txt").read_text(encoding="utf-8", errors="replace") if (kept / "stderr.txt").exists() else ""
+    usage, stderr, result, last_error = ending(kept)
+    limited, resets = limit_hit(usage, stderr, result, last_error)
     used, cached = tokens(usage)
     proof = loaded.read(kept / "loaded.json")
     isolation = loaded.problems(proof, arm)
     tags = ["not-isolated"] if isolation else []
     if graded is None:
         tags.append("left-nothing")
-    if LIMIT.search(stderr) or LIMIT.search(str(usage.get("subtype") or "")):
+    if limited:
         tags.append("limit")
     if usage.get("is_error") or (not usage and kept.exists()):
         tags.append("error")
@@ -132,13 +177,51 @@ def run_record(kept, graded, manifest, arm):
     return {"turns": usage.get("num_turns"), "minutes": round((usage.get("duration_ms") or 0) / 60000, 1),
             "cost": usage.get("total_cost_usd"), "tokens": used, "cache_reads": cached,
             "failed": failed, "tags": tags, "production_lines": production_lines(kept / manifest["service"]),
-            "isolation": isolation, "loaded": loaded.summary(proof)}
+            "isolation": isolation, "loaded": loaded.summary(proof), "resets": resets, "session": result.get("session_id")}
+
+
+def why_not_counted(run):
+    """Why this run says nothing about the harness, or an empty string when it does."""
+    why = next((reason for tag, reason in NOT_COUNTED.items() if tag in run["tags"]), "")
+    return why + (f", resets {run['resets']}" if "limit" in run["tags"] and run.get("resets") else "")
+
+
+def not_counted(*results):
+    """A table of the runs left out of the numbers, with the reason; no lines when every run counts."""
+    rows = [f"| {result['arm']} | {name} | {n} | {why} |" for result in results for name, fx in result["fixtures"].items()
+            for n, run in fx["runs"].items() if (why := why_not_counted(run))]
+    return ["", "**Not counted** (they say nothing about the harness, so no number here includes them):", "",
+            "| Arm | Fixture | Run | Why |", "|---|---|---|---|", *rows] if rows else []
+
+
+def isolation_problems(run):
+    """A result from before the record has none, so none of its runs is proven."""
+    return run.get("isolation", ["no record of what it loaded"])
 
 
 def refused(result):
-    """The runs that don't prove their isolation. A result from before the record has none, so all its runs are."""
+    """The runs that would count but don't prove their isolation."""
     return [f"{name} run {n}: {'; '.join(why)}" for name, fx in result["fixtures"].items() for n, run in fx["runs"].items()
-            if (why := run.get("isolation", ["no record of what it loaded"]))]
+            if (why := isolation_problems(run)) and not why_not_counted(run)]
+
+
+def counted(fx):
+    return [run for run in fx["runs"].values() if not why_not_counted(run) and not isolation_problems(run)]
+
+
+def scores(fx, arm):
+    """The gate's scores for a fixture, from the runs that count. With none, the arm is still there, at no runs."""
+    runs, cases = counted(fx), fx["findings"] + fx["regressions"]
+    return {"arms": {arm: {"runs": len(runs), "built": sum("no-build" not in run["tags"] for run in runs),
+                           "passes": {case: sum(case not in run["failed"] for run in runs) for case in cases} if runs else {}}}}
+
+
+def load_result(path):
+    """A result file. Its scores are worked out again, so one kept when dead runs still counted reads the same way."""
+    result = load(path)
+    for fx in result["fixtures"].values():
+        fx["scores"] = scores(fx, result["arm"])
+    return result
 
 
 def refs(runs_dir, prefix="suite"):
@@ -154,7 +237,7 @@ def refs(runs_dir, prefix="suite"):
 def collect(suite, runs_dir, results_dir, evals=EVALS, arm=None):
     arm = arm or suite["arm"]
     prefix = keep_as(suite, arm)
-    out = {"suite": suite["name"], "arm": arm, "refs": refs(runs_dir, prefix), "fixtures": {}}
+    out = {"suite": suite["name"], "arm": arm, "planned": suite["runs"], "refs": refs(runs_dir, prefix), "fixtures": {}}
     for fixture in suite["fixtures"]:
         manifest = load(evals / fixture / "fixture.json")
         folder = pathlib.Path(results_dir) / fixture
@@ -166,22 +249,69 @@ def collect(suite, runs_dir, results_dir, evals=EVALS, arm=None):
         for kept in kept_runs:
             n = kept.name.rsplit("-", 1)[1]
             runs[n] = run_record(kept, graded.get(f"{arm}-{n}"), manifest, arm)
-        scored = gate.scores({f"{arm}-{n}": graded.get(f"{arm}-{n}") or
-                              {"built": False, "results": {k: False for k in manifest["findings"] + manifest["regressions"]}}
-                              for n in runs if not runs[n]["isolation"]})
-        # A fixture whose runs all vanished still has the arm, at no runs, so the gate sees fewer runs.
-        scored["arms"].setdefault(arm, {"runs": 0, "built": 0, "passes": {}})
         out["fixtures"][fixture] = {
             "findings": manifest["findings"], "regressions": manifest["regressions"],
             "fixture_problems": grade.problems(manifest, table) if table else ["not graded"],
-            "scores": scored, "runs": runs, "production_lines": production_lines(evals / fixture / manifest["service"]),
+            "runs": runs, "production_lines": production_lines(evals / fixture / manifest["service"]),
         }
+        out["fixtures"][fixture]["scores"] = scores(out["fixtures"][fixture], arm)
     return out
+
+
+def same_run(a, b):
+    """Two records of one run: the same session or, where one of them kept none, the same usage exactly."""
+    if a.get("session") and b.get("session"):
+        return a["session"] == b["session"]
+    if why_not_counted(a) or why_not_counted(b):
+        return False  # runs that never started all look alike
+    keys = ("turns", "minutes", "cost", "tokens", "cache_reads", "failed")
+    return all(a.get(key) == b.get(key) for key in keys)
+
+
+def mixed(parts):
+    """Why these results can't be one; empty when they can."""
+    first, found = parts[0], []
+    for i, part in enumerate(parts, 1):
+        found += [f"part {i} is the {key} {part[key]}, not {first[key]}" for key in ("suite", "arm") if part[key] != first[key]]
+        if len(part["refs"]) != 1:
+            found.append(f"part {i}'s runs installed {len(part['refs'])} commits, not one")
+        elif len(first["refs"]) == 1 and part["refs"] != first["refs"]:
+            found.append(f"part {i} ran the harness at {part['refs'][0][:7]}, not {first['refs'][0][:7]}")
+        if set(part["fixtures"]) != set(first["fixtures"]):
+            found.append(f"part {i} has other fixtures: {', '.join(part['fixtures'])}, not {', '.join(first['fixtures'])}")
+        found += [f"part {i}'s {name} checks other cases than part 1's" for name, fx in part["fixtures"].items()
+                  if name in first["fixtures"] and any(fx[key] != first["fixtures"][name][key] for key in ("findings", "regressions"))]
+        found += [f"part {i}'s {r}" for r in refused(part)]
+    for key in ("model", "effort", "version"):
+        values = {str((run.get("loaded") or {}).get(key)) for part in parts for fx in part["fixtures"].values() for run in counted(fx)}
+        if len(values) > 1:
+            found.append(f"different {key}: {', '.join(sorted(values))}")
+    return found
+
+
+def merge(parts):
+    """The one result these parts of a round make together, and the refusals if they can't be joined."""
+    refusals = mixed(parts)
+    if refusals:
+        return None, refusals
+    first = parts[0]
+    out = {"suite": first["suite"], "arm": first["arm"], "refs": first["refs"],
+           "planned": max(part.get("planned", 1) for part in parts), "fixtures": {}}
+    for name, fx in first["fixtures"].items():
+        taken = []
+        for i, part in enumerate(parts, 1):
+            for n, run in part["fixtures"][name]["runs"].items():
+                refusals += [f"part {i}'s {name} run {n} is part {j}'s run {m}" for j, m, other in taken if same_run(run, other)]
+                taken.append((i, n, run))
+        joined = {**fx, "runs": {str(n): run for n, (_, _, run) in enumerate(taken, 1)},
+                  "fixture_problems": sorted({p for part in parts for p in part["fixtures"][name]["fixture_problems"]})}
+        out["fixtures"][name] = {**joined, "scores": scores(joined, first["arm"])}
+    return (None, refusals) if refusals else (out, [])
 
 
 def summary(fx, arm):
     s = fx["scores"]["arms"].get(arm, {"runs": 0, "built": 0, "passes": {}})
-    runs = list(fx["runs"].values())
+    runs = counted(fx)
     n = s["runs"] or 1
 
     def median(key):
@@ -242,6 +372,7 @@ def report(result, baseline=None):
                          f"{lines_cell(r, fx.get('production_lines'))} |")
     lines += ["", "Production lines are C# lines that hold code (no tests, comments or generated files), with the change "
               "from the original. The number is there to read beside the failed cases; it isn't a pass or a fail."]
+    lines += not_counted(result)
     if not_isolated:
         lines += ["", "**Refused, not scored** (the run doesn't prove it loaded its own arm and nothing else):"]
         lines += [f"- {r}" for r in not_isolated]
@@ -251,8 +382,14 @@ def report(result, baseline=None):
     if baseline:
         lines += ["", "### Against the baseline", ""]
         lines += [f"- **worse:** {f}" for f in failures] or ["- No case got worse."]
+    elif arm == "no-rules":
+        lines += ["", "This is the model alone. Set it beside the harness's own result with `suite.py versus`."]
     elif not_isolated:
         lines += ["", "No baseline yet, and this result can't be one: run the refused runs again first."]
+    elif short := [f"{name} has {fx['scores']['arms'][arm]['runs']} of {result['planned']}" for name, fx in result["fixtures"].items()
+                   if fx["scores"]["arms"][arm]["runs"] < result.get("planned", 1)]:
+        lines += ["", f"No baseline yet, and this result can't be one: too few runs count ({', '.join(short)}). Run the "
+                  "missing ones at the same commit and join the results with `suite.py merge`."]
     else:
         lines += ["", "No baseline yet: commit this result as the suite's baseline to compare the next change against it."]
     return "\n".join(lines), failures + [f"{r} (not isolated)" for r in not_isolated]
@@ -287,6 +424,7 @@ def noise(first, second):
         lines.append(f"| {name} | {a['runs']} and {b['runs']} | {floor:.2f} | {cases} |")
     lines += ["", "A floor is the largest difference in a case's pass rate between the two results. A later "
               "before-and-after difference no larger than it is not shown by the suite."]
+    lines += not_counted(first, second)
     return "\n".join(lines), []
 
 
@@ -307,12 +445,13 @@ def versus(with_, without, first=None, second=None):
         return "", refusals
     lines = [f"## {with_['suite']}: {with_['arm']} against {without['arm']}", "",
              "| Fixture | Runs | Better with it | Worse with it | Within the noise | Cost, median |", "|---|---|---|---|---|---|"]
-    total = {"better": 0, "worse": 0, "noise": 0}
+    total, compared = {"better": 0, "worse": 0, "noise": 0}, 0
     for name, fx in with_["fixtures"].items():
         a, b = fx["scores"]["arms"][with_["arm"]], without["fixtures"][name]["scores"]["arms"][without["arm"]]
         if not a["runs"] or not b["runs"]:
             lines.append(f"| {name} | {a['runs']} and {b['runs']} | can't compare: an arm has no runs | - | - | - |")
             continue
+        compared += 1
         floor = None
         if first:
             pair = [r["fixtures"][name]["scores"]["arms"][r["arm"]] for r in (first, second)]
@@ -330,10 +469,12 @@ def versus(with_, without, first=None, second=None):
         within = "not measured" if floor is None else f"{floor:.2f}" + (f": {', '.join(found['noise'])}" if found["noise"] else "")
         cost = [fmt(summary(r["fixtures"][name], r["arm"])["cost"], "cost") for r in (without, with_)]
         lines.append(f"| {name} | {a['runs']} and {b['runs']} | {cell('better')} | {cell('worse')} | {within} | {' → '.join(cost)} |")
-    counted = f"{total['better']} better, {total['worse']} worse" + (f", {total['noise']} within the noise" if first else "")
-    lines += ["", f"**All fixtures: {counted}.**", "", "Each case shows its pass rate without the harness, then with it."]
+    change = f"{total['better']} better, {total['worse']} worse" + (f", {total['noise']} within the noise" if first else "")
+    which = "All fixtures" if compared == len(with_["fixtures"]) else f"{compared} of {len(with_['fixtures'])} fixtures compared"
+    lines += ["", f"**{which}: {change}.**", "", "Each case shows its pass rate without the harness, then with it."]
     if not first:
         lines += ["No noise floor was given, so some of these differences may be the model varying from run to run."]
+    lines += not_counted(with_, without)
     return "\n".join(lines), []
 
 
@@ -346,11 +487,11 @@ def main(argv=None):
         print(json.dumps(collect(load(argv[1]), argv[2], argv[3], arm=argv[4] if len(argv) > 4 else None), indent=2, sort_keys=True))
         return 0
     if argv[:1] == ["report"] and len(argv) in (2, 3):
-        text, failures = report(load(argv[1]), load(argv[2]) if len(argv) == 3 else None)
+        text, failures = report(load_result(argv[1]), load_result(argv[2]) if len(argv) == 3 else None)
         print(text)
         return 1 if failures else 0
     if argv[:1] == ["noise"] and len(argv) == 3:
-        text, refusals = noise(load(argv[1]), load(argv[2]))
+        text, refusals = noise(load_result(argv[1]), load_result(argv[2]))
         for r in refusals:
             print(f"::error title=eval noise::{r}", file=sys.stderr)
         if refusals:
@@ -358,13 +499,26 @@ def main(argv=None):
         print(text)
         return 0
     if argv[:1] == ["versus"] and len(argv) in (3, 5):
-        text, refusals = versus(*(load(path) for path in argv[1:]))
+        text, refusals = versus(*(load_result(path) for path in argv[1:]))
         for r in refusals:
             print(f"::error title=eval versus::{r}", file=sys.stderr)
         if refusals:
             return 2
         print(text)
         return 0
+    if argv[:1] == ["merge"] and len(argv) > 2:
+        merged, refusals = merge([load_result(path) for path in argv[1:]])
+        for r in refusals:
+            print(f"::error title=eval merge::{r}", file=sys.stderr)
+        if refusals:
+            return 2
+        print(json.dumps(merged, indent=2, sort_keys=True))
+        return 0
+    if argv[:1] == ["limit"] and len(argv) == 2:
+        hit, resets = limit_hit(*ending(pathlib.Path(argv[1])))
+        if hit:
+            print(limit_line(resets))
+        return 1 if hit else 0
     print(__doc__, file=sys.stderr)
     return 2
 

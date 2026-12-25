@@ -8,6 +8,9 @@
 # (`claude setup-token` on the account whose usage it spends) or ANTHROPIC_API_KEY; with neither, nothing
 # runs. A full EV1 is twelve runs one after another, about $9 to $11 each of Claude Code's own estimate. With
 # the `no-rules` arm in the same round it is twenty-four.
+#
+# When the usage limit stops a run, that job fails and the runs after it fail without starting. Run what is missing later
+# at the same `ref`, and join the results with `suite.py merge`.
 name: eval-suite
 
 on:
@@ -24,9 +27,9 @@ on:
         options: ['1', '2', '3']
         default: '3'
       arms:
-        description: What runs (with no-rules, the model alone too, so twice the runs and the usage)
+        description: What runs (no-rules is the model alone; both together are twice the runs and the usage)
         type: choice
-        options: [with-proven, with-proven no-rules]
+        options: [with-proven, no-rules, with-proven no-rules]
         default: with-proven
       ref:
         description: The harness to install (a branch, tag or commit; empty for the branch this runs on)
@@ -82,6 +85,20 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.runs) }}
     steps:
+      # No such artifact, no error: only a run the limit stopped leaves one.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: limit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/round
+      - id: round
+        name: Has the usage limit run out in this round
+        env:
+          WHICH: ${{ matrix.fixture }} ${{ matrix.arm }} run ${{ matrix.n }}
+        run: |
+          note=$(find "$RUNNER_TEMP/round" -name limit.txt 2>/dev/null | head -n 1 || true)
+          [ -z "$note" ] && exit 0
+          echo "::error title=eval suite::$WHICH wasn't started. $(cat "$note")"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -108,7 +125,7 @@ jobs:
           git rev-parse --verify -q "$ref^{commit}" >/dev/null || ref="origin/$ref"
           bash tests/evals/tools/run-round.sh "$FIXTURE" "$ARM" "$ref" "$RUNNER_TEMP/run"
       - name: Keep what the hidden tests grade, and the run's record
-        if: always()
+        if: always() && steps.round.outcome == 'success'
         env:
           FIXTURE: ${{ matrix.fixture }}
         run: |
@@ -119,12 +136,29 @@ jobs:
             [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/keep/"
           done
           ls "$RUNNER_TEMP/keep"
-      - if: always()
+      - if: always() && steps.round.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.keep }}
           path: ${{ runner.temp }}/keep/
           retention-days: 30
+          overwrite: true  # when the failed jobs are run again, the new run takes the place of the stopped one
+      - id: limit
+        name: Stop the round if the usage limit ran out
+        if: always() && steps.round.outcome == 'success'
+        run: |
+          said=$(python3 tests/evals/tools/suite.py limit "$RUNNER_TEMP/keep") && exit 0
+          mkdir -p "$RUNNER_TEMP/limit"
+          echo "$said" > "$RUNNER_TEMP/limit/limit.txt"
+          echo "**$said** The rest of this round isn't started." >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=eval suite::$said The rest of this round isn't started."
+          exit 1
+      - if: always() && steps.round.outcome == 'success' && steps.limit.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: limit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/limit/
+          retention-days: 1
 
   grade:
     name: Grade with the hidden tests, against the baseline
@@ -180,21 +214,21 @@ jobs:
           SUITE: ${{ inputs.suite }}
           ARMS: ${{ inputs.arms }}
         run: |
-          python3 tests/evals/tools/suite.py collect "tests/evals/suites/$SUITE.json" "$RUNNER_TEMP/runs" results \
-            > "$SUITE-result.json"
+          tool=tests/evals/tools/suite.py; spec=tests/evals/suites/$SUITE.json; runs="$RUNNER_TEMP/runs"
           baseline="tests/evals/suites/$SUITE-baseline.json"
+          case "$ARMS" in *no-rules*) python3 "$tool" collect "$spec" "$runs" results no-rules > "$SUITE-no-rules-result.json";; esac
           set +e
-          if [ -f "$baseline" ]; then
-            python3 tests/evals/tools/suite.py report "$SUITE-result.json" "$baseline" > report.md
+          if [ "$ARMS" = no-rules ]; then
+            python3 "$tool" report "$SUITE-no-rules-result.json" > report.md
           else
-            python3 tests/evals/tools/suite.py report "$SUITE-result.json" > report.md
+            python3 "$tool" collect "$spec" "$runs" results > "$SUITE-result.json"
+            if [ -f "$baseline" ]; then python3 "$tool" report "$SUITE-result.json" "$baseline" > report.md
+            else python3 "$tool" report "$SUITE-result.json" > report.md; fi
           fi
           status=$?
-          case "$ARMS" in *no-rules*)
-            python3 tests/evals/tools/suite.py collect "tests/evals/suites/$SUITE.json" "$RUNNER_TEMP/runs" results no-rules \
-              > "$SUITE-no-rules-result.json"
-            { echo; python3 tests/evals/tools/suite.py versus "$SUITE-result.json" "$SUITE-no-rules-result.json"; } >> report.md || status=1;;
-          esac
+          if [ "$ARMS" = "with-proven no-rules" ]; then
+            { echo; python3 "$tool" versus "$SUITE-result.json" "$SUITE-no-rules-result.json"; } >> report.md || status=1
+          fi
           set -e
           tee -a "$GITHUB_STEP_SUMMARY" < report.md
           exit $status

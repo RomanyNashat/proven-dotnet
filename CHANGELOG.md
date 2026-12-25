@@ -3,6 +3,15 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.159 — an eval round the usage limit cuts short
+- A run the limit stopped is known by its result's text, its 429 or its `rate_limit` error. Before, only stderr and the
+  subtype were read, so it passed as a plain error. The round stops there: the job is red, with the reset time, and the
+  runs after it don't start.
+- A run that hit the limit, ended in an error or left nothing is out of the averages, the noise floor and `versus`, and the
+  report lists it under "Not counted" with the reason. Before, it scored as a failure of the harness.
+- `suite.py merge` joins rounds of the same suite, arm and commit into one result, and refuses any mix.
+- `eval-suite` can run the model alone by itself (`arms: no-rules`).
+
 ## 0.3.158 — the eval suite can run the model alone in the same round
 - `eval-suite` has a new choice, `arms`: beside the harness, the model with none of it, taking turns in one round. The
   report counts the cases that got better and worse with the harness, names them, and shows what each arm cost.
