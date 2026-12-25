@@ -381,7 +381,7 @@ class EveryStoryHasItsOwnCase(Small):
         self.assertIn("it changes 201 production lines", self.asked(**{LIST: text(201)}))
 
     def test_the_lines_are_the_branchs_own_whatever_they_look_like(self):
-        self.commit("two", **{"src/Gone.cs": "gone\n", "src/Kept.cs": "-- a/old\nkeep\n"})
+        self.commit("two", **{"src/Gone.cs": "gone", "src/Kept.cs": "-- a/old\nkeep\n"})
         self.git("switch", "-q", "-c", MOVE)
         (self.repo / "src" / "Gone.cs").unlink()
         self.commit("work", **{"src/Kept.cs": "++ b/new\nkeep\n"})
