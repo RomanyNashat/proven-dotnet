@@ -91,10 +91,11 @@ class SuiteCollect(unittest.TestCase):
         self.assertEqual(result["runs"]["1"]["failed"], ["K01", "R1"])
         self.assertEqual(result["runs"]["2"]["tags"], ["left-nothing", "limit", "error"])
 
-    def test_collect_run_that_left_nothing_scores_zero_not_skipped(self):
+    def test_collect_run_that_left_nothing_isnt_scored_as_a_zero(self):
         self.ws.kept("fx-b", 1, None)
-        scores = self.collect()["fixtures"]["fx-b"]["scores"]["arms"]["with-proven"]
-        self.assertEqual((scores["runs"], scores["built"], scores["passes"]["R1"]), (1, 0, 0))
+        fx = self.collect()["fixtures"]["fx-b"]
+        self.assertEqual({"runs": 0, "built": 0, "passes": {}}, fx["scores"]["arms"]["with-proven"])
+        self.assertEqual(["left-nothing", "error"], fx["runs"]["1"]["tags"])
 
     def test_story_a_run_that_cant_prove_its_isolation_is_refused_not_scored(self):
         # Given three good-looking runs: one isolated, one with auto memory on, one that kept no record
@@ -123,6 +124,7 @@ class SuiteCollect(unittest.TestCase):
 
     def test_story_a_result_from_before_the_record_is_not_taken_as_isolated(self):
         self.ws.kept("fx-a", 1, usage(40, 9.5, 20000))
+        self.ws.graded("fx-a", "with-proven-1", True, {"K01": True, "K02": True, "R1": True})
         old = self.collect()
         del old["fixtures"]["fx-a"]["runs"]["1"]["isolation"]
         self.assertTrue(suite.report(old)[1])
@@ -434,7 +436,7 @@ class WithoutProven(unittest.TestCase):
     def test_the_workflow_runs_the_second_arm_only_when_asked(self):
         text = (suite.EVALS.parent.parent / ".github" / "workflows" / "eval-suite.yml").read_text(encoding="utf-8")
         self.assertIn("default: with-proven", text)
-        self.assertIn("suite.py versus", text)
+        self.assertRegex(text, r'if \[ "\$ARMS" = "with-proven no-rules" \]; then\n.*"\$tool" versus')
 
 
 if __name__ == "__main__":

@@ -34,6 +34,24 @@ Each run that lost points is tagged:
 | `regression` | a test of what already worked failed |
 | `missed` | a planted problem stayed |
 
+A run tagged `left-nothing`, `limit` or `error` says nothing about the harness, so no average, median, noise floor or
+comparison includes it. The report lists it under **Not counted**, with the reason.
+
+## When the usage limit runs out
+
+The run it stops is kept, its job fails with the time the limit resets (when Claude Code gives one), and the runs after it
+fail without starting. The runs that finished still count. Later, run what is missing with the same commit's full SHA in
+`ref`, download each round's `suite-result`, and join them:
+
+```
+python3 tests/evals/tools/suite.py merge first/ev1-result.json second/ev1-result.json > ev1-result.json
+```
+
+A round can be split on purpose this way: three rounds of `runs: 1` give what one round of three gives. `merge` refuses
+parts that differ in suite, arm, commit, fixtures, cases, model, effort or Claude Code version, a counted run that can't
+prove its isolation, and the same run twice. It can't see a change to a fixture's own files, so join only rounds started
+from branches where `tests/evals/<fixture>/` is the same.
+
 ## How much code a run left
 
 Beside each run's tags and failed cases the report shows its production lines: C# lines that hold code, without tests,
@@ -77,7 +95,8 @@ keeps the SHA it installed, and the result lists them as `refs`).
 The arms take turns. The report ends with how many cases pass more often with the harness and how many less often, by
 name, and what each arm cost. A worse case doesn't fail the job: it is what the round is for.
 
-It doubles the runs, so it isn't the default. To set the differences beside the noise, download both rounds and add
+`arms: no-rules` runs the model alone, for the half of a round that is still missing; compare the two results with
+`versus`. Both arms double the runs, so that isn't the default. To set the differences beside the noise, download both rounds and add
 the two results that measured the floor:
 
 ```
