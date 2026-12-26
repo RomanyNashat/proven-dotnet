@@ -113,13 +113,10 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: One run (run-round.sh)
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           FIXTURE: ${{ matrix.fixture }}
           ARM: ${{ matrix.arm }}
           REF: ${{ inputs.ref }}
         run: |
-          claude --version
           ref=${REF:-HEAD}
           # A branch name finds its remote copy: only the branch this runs on is checked out locally.
           git rev-parse --verify -q "$ref^{commit}" >/dev/null || ref="origin/$ref"
