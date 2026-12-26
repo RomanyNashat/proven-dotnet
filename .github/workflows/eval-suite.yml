@@ -128,6 +128,7 @@ jobs:
         if: always() && steps.round.outcome == 'success'
         env:
           FIXTURE: ${{ matrix.fixture }}
+          KEEP: ${{ matrix.keep }}
         run: |
           service=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['service'])" "tests/evals/$FIXTURE/fixture.json")
           mkdir -p "$RUNNER_TEMP/keep"
@@ -135,6 +136,8 @@ jobs:
           for f in work/report.md usage.json stderr.txt transcript.jsonl ref.txt loaded.json; do
             [ -f "$RUNNER_TEMP/run/$f" ] && cp "$RUNNER_TEMP/run/$f" "$RUNNER_TEMP/keep/"
           done
+          # Its own name goes with it: the download gives no folder to an artifact that is the only one.
+          if [ -n "$(ls -A "$RUNNER_TEMP/keep")" ]; then echo "$KEEP" > "$RUNNER_TEMP/keep/name.txt"; fi
           ls "$RUNNER_TEMP/keep"
       - if: always() && steps.round.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,13 +150,21 @@ jobs:
         name: Stop the round if the usage limit ran out
         if: always() && steps.round.outcome == 'success'
         run: |
-          said=$(python3 tests/evals/tools/suite.py limit "$RUNNER_TEMP/keep") && exit 0
+          code=0
+          said=$(python3 tests/evals/tools/suite.py limit "$RUNNER_TEMP/keep") || code=$?
+          [ "$code" = 0 ] && exit 0
+          # The limit is 1 with its message. A script that can't start is 1 too, and says nothing.
+          if [ "$code" != 1 ] || [ -z "$said" ]; then
+            echo "::error title=eval suite::The check for the usage limit broke (exit $code). This is a fault in the check, not the limit; the round goes on."
+            exit 1
+          fi
+          echo "hit=true" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/limit"
           echo "$said" > "$RUNNER_TEMP/limit/limit.txt"
           echo "**$said** The rest of this round isn't started." >> "$GITHUB_STEP_SUMMARY"
           echo "::error title=eval suite::$said The rest of this round isn't started."
           exit 1
-      - if: always() && steps.round.outcome == 'success' && steps.limit.outcome == 'failure'
+      - if: always() && steps.round.outcome == 'success' && steps.limit.outputs.hit == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: limit-${{ github.run_attempt }}
@@ -176,6 +187,16 @@ jobs:
         with:
           pattern: '*-fix-*'  # each run's folder: suite-<fixture>-<n>, no-rules-<fixture>-<n>
           path: ${{ runner.temp }}/runs
+      - name: A round that left one run
+        run: |
+          # The only artifact is unpacked straight into runs/. Give it the folder it has when there are several.
+          runs="$RUNNER_TEMP/runs"
+          if [ -f "$runs/name.txt" ]; then
+            name=$(cat "$runs/name.txt")
+            mv "$runs" "$RUNNER_TEMP/lone"
+            mkdir "$runs"
+            mv "$RUNNER_TEMP/lone" "$runs/$name"
+          fi
       - name: Start PostgreSQL
         run: bash tools/ci/service.sh start pg
       - name: PostgreSQL 17
