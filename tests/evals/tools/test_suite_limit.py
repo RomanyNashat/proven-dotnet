@@ -136,6 +136,13 @@ class StoppingThere(Round):
         (d / "usage.json").write_text('{"num_turns": 4')
         self.assertEqual((0, ""), self.limit(d))
 
+    def test_a_fault_in_the_check_isnt_the_limits_number(self):
+        d = self.ran(self.workspace(), "fx-a", 1)
+        (d / "usage.json").write_text("[1]")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual((2, ""), self.limit(d))
+        self.assertIn("AttributeError", err.getvalue())
+
     def test_the_run_the_limit_stopped_says_so_and_fails(self):
         code, said = self.limit(self.stopped(self.workspace(), "fx-a", 1))
         self.assertEqual(1, code)
@@ -160,19 +167,28 @@ class TheWorkflowStops(Round):
         super().setUp()
         self.text = WORKFLOW.read_text(encoding="utf-8")
         self.job = self.text.split("\n  run:\n", 1)[1].split("\n  grade:\n", 1)[0]
-        self.steps = re.split(r"\n      - ", self.job.split("    steps:\n", 1)[1].replace("      - ", "\n      - ", 1))[1:]
+        self.steps = self.steps_of(self.job)
+        self.grading = self.steps_of(self.text.split("\n  grade:\n", 1)[1])
 
-    def step(self, name):
-        found = [i for i, s in enumerate(self.steps) if f"name: {name}\n" in s]
+    @staticmethod
+    def steps_of(job):
+        return re.split(r"\n      - ", job.split("    steps:\n", 1)[1].replace("      - ", "\n      - ", 1))[1:]
+
+    def step(self, name, steps=None):
+        found = [i for i, s in enumerate(steps or self.steps) if f"name: {name}\n" in s]
         self.assertEqual(1, len(found), name)
         return found[0]
 
-    def bash(self, name):
-        script = self.steps[self.step(name)].split("run: |\n", 1)[1]
+    def bash(self, name, steps=None, cwd=suite.EVALS.parents[1], **env):
+        script = (steps or self.steps)[self.step(name, steps)].split("run: |\n", 1)[1]
         script = "\n".join(line[10:] for line in script.splitlines())
         env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": str(self.folder), "GITHUB_STEP_SUMMARY": str(self.folder / "summary.md"),
-               "WHICH": "fx-a with-proven run 2"}
-        return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=suite.EVALS.parents[1], env=env, capture_output=True, text=True)
+               "GITHUB_OUTPUT": str(self.folder / "output.txt"), "WHICH": "fx-a with-proven run 2", **env}
+        return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=cwd, env=env, capture_output=True, text=True)
+
+    def output(self):
+        path = self.folder / "output.txt"
+        return path.read_text() if path.exists() else ""
 
     def test_story_the_limit_runs_out_and_the_rest_of_the_round_doesnt_start(self):
         # Given a run the limit stopped
@@ -182,6 +198,7 @@ class TheWorkflowStops(Round):
         self.assertEqual(1, ended.returncode, ended.stderr)
         self.assertIn("::error title=eval suite::The usage limit ran out. It resets 11pm (UTC).", ended.stdout)
         self.assertIn("resets 11pm (UTC)", (self.folder / "summary.md").read_text())
+        self.assertEqual("hit=true\n", self.output())
         # And the next run, which finds the note, fails before it starts anything
         shutil.copytree(self.folder / "limit", self.folder / "round")
         next_ = self.bash("Has the usage limit run out in this round")
@@ -193,6 +210,78 @@ class TheWorkflowStops(Round):
         for name in ("Stop the round if the usage limit ran out", "Has the usage limit run out in this round"):
             self.assertEqual(0, self.bash(name).returncode, name)
         self.assertFalse((self.folder / "limit").exists())
+        self.assertEqual("", self.output())
+
+    def says_it_is_a_fault(self, ended):
+        self.assertEqual(1, ended.returncode, ended.stderr)
+        self.assertIn("::error title=eval suite::The check for the usage limit broke", ended.stdout)
+        self.assertIn("not the limit", ended.stdout)
+        self.assertNotIn("ran out", ended.stdout)
+        # No note and no output: the next runs start
+        self.assertFalse((self.folder / "limit").exists())
+        self.assertEqual("", self.output())
+
+    def test_story_the_check_itself_breaks_and_the_job_says_so_not_that_the_limit_ran_out(self):
+        shutil.copytree(self.ran(self.workspace(), "fx-a", 1), self.folder / "keep")
+        (self.folder / "keep" / "usage.json").write_text("[1]")
+        ended = self.bash("Stop the round if the usage limit ran out")
+        self.says_it_is_a_fault(ended)
+        self.assertIn("AttributeError", ended.stderr)
+
+    def test_a_script_that_cant_even_start_is_a_fault_too(self):
+        # Python itself exits 1 when the file can't be loaded, the same number as the limit, but it says nothing
+        tools = self.folder / "repo" / "tests" / "evals" / "tools"
+        tools.mkdir(parents=True)
+        (tools / "suite.py").write_text("import nothing_by_this_name\n")
+        self.says_it_is_a_fault(self.bash("Stop the round if the usage limit ran out", cwd=self.folder / "repo"))
+
+    def kept(self, n):
+        """One stopped run of a real fixture, through the workflow's own step that keeps it."""
+        for old in ("run", "keep"):
+            shutil.rmtree(self.folder / old, ignore_errors=True)
+        service = json.loads((suite.EVALS / "fix-labs" / "fixture.json").read_text())["service"]
+        shutil.copytree(self.stopped(self.workspace(), "fx-a", 1), self.folder / "run")
+        (self.folder / "run" / "work" / service).mkdir(parents=True)
+        (self.folder / "run" / "work" / service / "A.cs").write_text("class A;")
+        ended = self.bash("Keep what the hidden tests grade, and the run's record", FIXTURE="fix-labs", KEEP=f"suite-fix-labs-{n}")
+        self.assertEqual(0, ended.returncode, ended.stderr)
+        return self.folder / "keep"
+
+    def graded(self):
+        ended = self.bash("A round that left one run", self.grading)
+        self.assertEqual(0, ended.returncode, ended.stderr)
+        (self.folder / "results").mkdir(exist_ok=True)
+        return suite.report(suite.collect(suite.load(suite.EVALS / "suites" / "ev1.json"), self.folder / "runs", self.folder / "results"))[0]
+
+    def test_story_the_limit_stops_the_first_run_and_the_report_still_shows_it(self):
+        # Given a round that left one artifact, which the download action unpacks with no folder of its own
+        shutil.copytree(self.kept(1), self.folder / "runs")
+        # Then the grading finds the run, its service beside its record, and says why it isn't counted
+        self.assertIn("| with-proven | fix-labs | 1 | the usage limit ran out, resets 11pm (UTC) |", self.graded())
+        self.assertEqual(["suite-fix-labs-1"], [p.name for p in (self.folder / "runs").iterdir()])
+        self.assertEqual(1, len(list((self.folder / "runs" / "suite-fix-labs-1").glob("*/A.cs"))))
+
+    def test_several_artifacts_are_left_where_they_are(self):
+        for n in (1, 2):
+            shutil.copytree(self.kept(n), self.folder / "runs" / f"suite-fix-labs-{n}")
+        before = sorted(self.folder.glob("runs/**/*"))
+        text = self.graded()
+        self.assertEqual(before, sorted(self.folder.glob("runs/**/*")))
+        for n in (1, 2):
+            self.assertIn(f"| with-proven | fix-labs | {n} | the usage limit ran out", text)
+
+    def test_a_round_that_left_nothing_at_all_is_still_reported(self):
+        self.assertNotIn("Not counted", self.graded())
+
+    def test_a_run_that_kept_nothing_leaves_no_artifact(self):
+        self.assertEqual(0, self.bash("Keep what the hidden tests grade, and the run's record", FIXTURE="fix-labs", KEEP="x").returncode)
+        self.assertEqual([], list((self.folder / "keep").iterdir()))
+
+    def test_the_lone_run_gets_its_folder_between_the_download_and_the_grading(self):
+        moved = self.step("A round that left one run", self.grading)
+        self.assertIn("pattern: '*-fix-*'", self.grading[moved - 1])
+        self.assertLess(moved, self.step("Grade each fixture's original and runs", self.grading))
+        self.assertIn("KEEP: ${{ matrix.keep }}", self.steps[self.step("Keep what the hidden tests grade, and the run's record")])
 
     def test_the_question_comes_before_anything_paid_and_the_answer_after_the_run_is_kept(self):
         asked, stop = self.step("Has the usage limit run out in this round"), self.step("Stop the round if the usage limit ran out")
@@ -203,6 +292,7 @@ class TheWorkflowStops(Round):
         self.assertLess(kept, stop)
         # The note goes up after the stop, under this attempt's name: running the failed jobs again starts clean
         self.assertIn("name: limit-${{ github.run_attempt }}", self.steps[stop + 1])
+        self.assertIn("steps.limit.outputs.hit == 'true'", self.steps[stop + 1])
         self.assertIn("pattern: limit-${{ github.run_attempt }}", self.steps[asked - 1])
         # One at a time, or the next run would start before the note is there
         self.assertIn("max-parallel: 1", self.job)

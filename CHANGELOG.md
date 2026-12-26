@@ -3,6 +3,12 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.160 — an eval round that left one run
+- When the usage limit stops the first run of a round, the report now lists it under "Not counted" with the reason. The
+  only artifact of a round is unpacked without a folder of its own, so the run wasn't found and the report showed none.
+- `suite.py limit` exits 1 for the limit alone and 2 when the check itself breaks. The job then fails as a fault in the
+  check, and the round goes on. Before, it read as the limit and stopped the round with no reason.
+
 ## 0.3.159 — an eval round the usage limit cuts short
 - A run the limit stopped is known by its result's text, its 429 or its `rate_limit` error. Before, only stderr and the
   subtype were read, so it passed as a plain error. The round stops there: the job is red, with the reset time, and the

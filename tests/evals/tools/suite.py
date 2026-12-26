@@ -6,7 +6,7 @@
     python3 tools/suite.py report <result.json> [<baseline.json>]    # Markdown; exit 1 if a case got worse
     python3 tools/suite.py noise <first.json> <second.json>          # the noise floor of two runs of one SHA
     python3 tools/suite.py merge <result.json> <result.json>...      # one result from several rounds at one SHA (JSON)
-    python3 tools/suite.py limit <run folder>                        # exit 1 if the usage limit stopped this run
+    python3 tools/suite.py limit <run folder>                        # exit 1 if the usage limit stopped this run, 2 on a fault
 
 `<runs>` holds what each run kept, one folder per run named `suite-<fixture>-<n>` (its `usage.json`,
 `stderr.txt`, `transcript.jsonl`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
@@ -53,6 +53,7 @@ import pathlib
 import re
 import statistics
 import sys
+import traceback
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import gate  # noqa: E402
@@ -515,7 +516,11 @@ def main(argv=None):
         print(json.dumps(merged, indent=2, sort_keys=True))
         return 0
     if argv[:1] == ["limit"] and len(argv) == 2:
-        hit, resets = limit_hit(*ending(pathlib.Path(argv[1])))
+        try:
+            hit, resets = limit_hit(*ending(pathlib.Path(argv[1])))
+        except Exception:  # Python's own exit code for this is 1, which here means the limit
+            traceback.print_exc()
+            return 2
         if hit:
             print(limit_line(resets))
         return 1 if hit else 0
