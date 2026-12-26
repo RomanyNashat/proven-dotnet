@@ -548,7 +548,7 @@ class TheModelAlone(Round):
 
     def test_the_workflow_offers_it(self):
         options = re.search(r"\n      arms:\n.*?options: \[(.*?)\]", WORKFLOW.read_text(encoding="utf-8"), re.DOTALL)[1]
-        self.assertEqual(["with-proven", "no-rules", "with-proven no-rules"], options.split(", "))
+        self.assertEqual(["with-proven", "no-rules", "rules-only", "with-proven no-rules"], options.split(", "))
 
     @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "the workflow's steps run in bash on Linux")
     def test_the_result_step_reports_the_arms_that_ran_and_only_those(self):
