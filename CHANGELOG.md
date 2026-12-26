@@ -3,6 +3,11 @@
 Versions are X.Y.Z: Z a fix or build step, Y a finished feature, X only when updating needs something
 from you. Until v1.0.0 nothing is meant to be installed yet.
 
+## 0.3.161 — the eval suite can run the rules alone
+- `eval-suite` has a new choice in `arms`, `rules-only`: the rules with no skills, agents, commands or hooks. It is graded
+  and reported like the others, in its own result file. The other choices do what they did.
+- Only a result of the suite's own arm is offered as its baseline.
+
 ## 0.3.160 — an eval round that left one run
 - When the usage limit stops the first run of a round, the report now lists it under "Not counted" with the reason. The
   only artifact of a round is unpacked without a folder of its own, so the run wasn't found and the report showed none.

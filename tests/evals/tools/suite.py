@@ -11,7 +11,7 @@
 `<runs>` holds what each run kept, one folder per run named `suite-<fixture>-<n>` (its `usage.json`,
 `stderr.txt`, `transcript.jsonl`); `<results>` holds what each fixture's `grade-one.sh` wrote, under `<results>/<fixture>/`,
 the runs graded as `<arm>-<n>`. A suite's result is a baseline once it is committed beside the suite as
-`<name>-baseline.json`; `report` compares against it with the eval gate's rule (`gate.py check`): a case
+`<name>-baseline.json`, and only a result of the suite's own arm is offered as one; `report` compares against it with the eval gate's rule (`gate.py check`): a case
 that passes in fewer runs than before fails, and so do fewer runs.
 
 `noise` reads two results of the same suite with the harness at the same commit (each run keeps the SHA
@@ -81,6 +81,12 @@ def load(path):
 def keep_as(suite, arm):
     """What a run's folder starts with: `suite` for the suite's own arm, the arm's name for another."""
     return "suite" if arm == suite["arm"] else arm
+
+
+def own_arm(result):
+    """The arm this result's suite measures: the only one whose result can be its baseline."""
+    specs = map(load, (EVALS / "suites").glob("*.json"))
+    return next((spec["arm"] for spec in specs if spec.get("name") == result["suite"]), "with-proven")
 
 
 def plan(suite, runs=None, arms=None):
@@ -383,8 +389,8 @@ def report(result, baseline=None):
     if baseline:
         lines += ["", "### Against the baseline", ""]
         lines += [f"- **worse:** {f}" for f in failures] or ["- No case got worse."]
-    elif arm == "no-rules":
-        lines += ["", "This is the model alone. Set it beside the harness's own result with `suite.py versus`."]
+    elif arm != own_arm(result):
+        lines += ["", f"This is {'the model alone' if arm == 'no-rules' else f'the {arm} arm'}. Set it beside the harness's own result with `suite.py versus`."]
     elif not_isolated:
         lines += ["", "No baseline yet, and this result can't be one: run the refused runs again first."]
     elif short := [f"{name} has {fx['scores']['arms'][arm]['runs']} of {result['planned']}" for name, fx in result["fixtures"].items()
