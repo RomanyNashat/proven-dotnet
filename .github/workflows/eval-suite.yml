@@ -27,9 +27,9 @@ on:
         options: ['1', '2', '3']
         default: '3'
       arms:
-        description: What runs (no-rules is the model alone; both together are twice the runs and the usage)
+        description: What runs (no-rules is the model alone, rules-only the rules without skills, agents or hooks; two arms are twice the usage)
         type: choice
-        options: [with-proven, no-rules, with-proven no-rules]
+        options: [with-proven, no-rules, rules-only, with-proven no-rules]
         default: with-proven
       ref:
         description: The harness to install (a branch, tag or commit; empty for the branch this runs on)
@@ -185,7 +185,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: '*-fix-*'  # each run's folder: suite-<fixture>-<n>, no-rules-<fixture>-<n>
+          pattern: '*-fix-*'  # each run's folder: suite-<fixture>-<n>, or <arm>-<fixture>-<n> for no-rules and rules-only
           path: ${{ runner.temp }}/runs
       - name: A round that left one run
         run: |
@@ -213,9 +213,9 @@ jobs:
             base=tests/evals/$fixture
             service=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['service'])" "$base/fixture.json")
             copies="original=$base"
-            for d in "$RUNNER_TEMP"/runs/suite-"$fixture"-*/ "$RUNNER_TEMP"/runs/no-rules-"$fixture"-*/; do
+            for d in "$RUNNER_TEMP"/runs/suite-"$fixture"-*/ "$RUNNER_TEMP"/runs/no-rules-"$fixture"-*/ "$RUNNER_TEMP"/runs/rules-only-"$fixture"-*/; do
               [ -d "$d" ] || continue
-              n=$(basename "$d"); arm=$own; case "$n" in no-rules-*) arm=no-rules;; esac; n=${n##*-}
+              n=$(basename "$d"); arm=$own; case "$n" in no-rules-*) arm=no-rules;; rules-only-*) arm=rules-only;; esac; n=${n##*-}
               [ -d "$d/$service" ] || { echo "::warning title=eval suite::$fixture $arm run $n left no $service"; continue; }
               mkdir -p "live/$fixture/$arm-$n" && cp -R "$d/$service" "live/$fixture/$arm-$n/"
               copies="$copies $arm-$n=live/$fixture/$arm-$n"
@@ -237,10 +237,12 @@ jobs:
         run: |
           tool=tests/evals/tools/suite.py; spec=tests/evals/suites/$SUITE.json; runs="$RUNNER_TEMP/runs"
           baseline="tests/evals/suites/$SUITE-baseline.json"
-          case "$ARMS" in *no-rules*) python3 "$tool" collect "$spec" "$runs" results no-rules > "$SUITE-no-rules-result.json";; esac
+          for arm in no-rules rules-only; do
+            case "$ARMS" in *"$arm"*) python3 "$tool" collect "$spec" "$runs" results "$arm" > "$SUITE-$arm-result.json";; esac
+          done
           set +e
-          if [ "$ARMS" = no-rules ]; then
-            python3 "$tool" report "$SUITE-no-rules-result.json" > report.md
+          if [ "$ARMS" = no-rules ] || [ "$ARMS" = rules-only ]; then
+            python3 "$tool" report "$SUITE-$ARMS-result.json" > report.md
           else
             python3 "$tool" collect "$spec" "$runs" results > "$SUITE-result.json"
             if [ -f "$baseline" ]; then python3 "$tool" report "$SUITE-result.json" "$baseline" > report.md
@@ -260,6 +262,7 @@ jobs:
           path: |
             ${{ inputs.suite }}-result.json
             ${{ inputs.suite }}-no-rules-result.json
+            ${{ inputs.suite }}-rules-only-result.json
             report.md
             results/
           retention-days: 90
